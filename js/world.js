@@ -1,0 +1,1674 @@
+var scene=new THREE.Scene();
+var renderer=new THREE.WebGLRenderer({canvas:document.getElementById('canvas'),antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, isMobile?1.25:2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+var camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,400);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+var sun=new THREE.DirectionalLight(0xfff5d0,0.9);sun.position.set(100,200,100);scene.add(sun);
+
+// ── World ──────────────────────────────────────────────────
+var chunks=new Map(),chunkMeshes=new Map();
+var SEED=Math.random()*1000;
+
+function hash(x,z,s){var h=Math.sin(x*127.1+z*311.7+s*43.3)*43758.5453;return h-Math.floor(h);}
+function sn(x,z,s){var ix=Math.floor(x),iz=Math.floor(z),ux=x-ix,uz=z-iz,sx=ux*ux*(3-2*ux),sz=uz*uz*(3-2*uz);return hash(ix,iz,s)*(1-sx)*(1-sz)+hash(ix+1,iz,s)*sx*(1-sz)+hash(ix,iz+1,s)*(1-sx)*sz+hash(ix+1,iz+1,s)*sx*sz;}
+function fbm(x,z,oct,s){var v=0,a=1,f=1,mx=0;for(var i=0;i<oct;i++){v+=sn(x*f,z*f,s+i*100)*a;mx+=a;a*=0.5;f*=2;}return v/mx;}
+function ridgeFbm(x,z,oct,s){var v=0,a=1,f=1,mx=0;for(var i=0;i<oct;i++){var n=sn(x*f,z*f,s+i*97);n=1-Math.abs(2*n-1);v+=n*n*a;mx+=a;a*=0.48;f*=2.15;}return v/mx;}
+
+var ISLE_A={cx:0,cz:0,r:750},ISLE_B={cx:1115,cz:0,r:200},ISLE_C={cx:-1040,cz:280,r:190};
+
+function getIsland(wx,wz){
+  function isleVal(isle,wx,wz){var dx=(wx-isle.cx)/isle.r,dz=(wz-isle.cz)/isle.r,d=Math.sqrt(dx*dx+dz*dz),edge=fbm(wx/80,wz/80,2,SEED+7777)*0.15;return 1-d+edge;}
+  if(isleVal(ISLE_A,wx,wz)>0)return 1;if(isleVal(ISLE_B,wx,wz)>0)return 2;if(isleVal(ISLE_C,wx,wz)>0)return 3;return 0;
+}
+function isleDistA(wx,wz){var dx=(wx-ISLE_A.cx)/ISLE_A.r,dz=(wz-ISLE_A.cz)/ISLE_A.r;return Math.min(1,Math.sqrt(dx*dx+dz*dz));}
+function isleDistB(wx,wz){var dx=(wx-ISLE_B.cx)/ISLE_B.r,dz=(wz-ISLE_B.cz)/ISLE_B.r;return Math.min(1,Math.sqrt(dx*dx+dz*dz));}
+function isleDistC(wx,wz){var dx=(wx-ISLE_C.cx)/ISLE_C.r,dz=(wz-ISLE_C.cz)/ISLE_C.r;return Math.min(1,Math.sqrt(dx*dx+dz*dz));}
+
+function getBiomeA(wx,wz){
+  var d=isleDistA(wx,wz),n=fbm(wx/200,wz/200,2,SEED+100)*0.04,dn=d+n;
+  if(dn>0.94)return'beach';
+  var mx=ISLE_A.cx+55,mz=ISLE_A.cz-30;
+  var rdx=wx-mx,rdz=wz-mz,rd=Math.sqrt(rdx*rdx+rdz*rdz);
+  if(rd<250)return'mountain';
+  return(fbm(wx/150,wz/150,2,SEED+101)>0.5)?'forest':'plain';
+}
+function getBiomeB(wx,wz){
+  var d=isleDistB(wx,wz),n=fbm(wx/100+500,wz/100+500,2,SEED+200)*0.04,dn=d+n;
+  if(dn>0.92)return'beach';
+  var rdx=wx-ISLE_B.cx,rdz=wz-ISLE_B.cz,rd=Math.sqrt(rdx*rdx+rdz*rdz);
+  if(rd<90)return'mountain';
+  return(fbm(wx/80+500,wz/80+500,2,SEED+201)>0.45)?'forest':'plain';
+}
+function getBiomeC(wx,wz){
+  var d=isleDistC(wx,wz),n=fbm(wx/100+900,wz/100+900,2,SEED+300)*0.04,dn=d+n;
+  if(dn>0.92)return'beach';
+  var rdx=wx-ISLE_C.cx,rdz=wz-ISLE_C.cz,rd=Math.sqrt(rdx*rdx+rdz*rdz);
+  if(rd<85)return'mountain';
+  return(fbm(wx/80+900,wz/80+900,2,SEED+301)>0.45)?'forest':'plain';
+}
+function getBiome(wx,wz){var isl=getIsland(wx,wz);if(isl===1)return getBiomeA(wx,wz);if(isl===2)return getBiomeB(wx,wz);if(isl===3)return getBiomeC(wx,wz);return'ocean';}
+
+function getHForIsle(wx,wz,isle,distFn){
+  var d=distFn(wx,wz);
+  var hBeach=SEA_LEVEL+1+fbm(wx/80,wz/80,2,SEED+11)*2;
+  var hPlain=SEA_LEVEL+5+fbm(wx/160,wz/160,3,SEED+44)*4+fbm(wx/300,wz/300,2,SEED+45)*3;
+  function ss(x){return x*x*(3-2*x);}
+  var isMain=isle.r>400;
+  var mx=isle.cx+(isMain?55:-8);
+  var mz=isle.cz+(isMain?-30:6);
+  var dx=wx-mx,dz=wz-mz;
+  var rd=Math.sqrt(dx*dx+dz*dz);
+  var ang=Math.atan2(dz,dx);
+  var R=isMain?310:100;
+  var oval=1+0.20*Math.cos(ang*2+0.5)+0.07*Math.sin(ang*3-0.3);
+  var edgeN=0.90+0.12*fbm(wx/200,wz/200,2,SEED+22);
+  var RR=R*oval*edgeN;
+  var t=Math.max(0,1-rd/Math.max(1,RR));
+  var s=ss(t);
+  var profile=Math.pow(s,1.10);
+  var peak=isMain?64:22;
+  var bumps=fbm(wx/52,wz/52,3,SEED+33);
+  var hMtn=hPlain+profile*peak+(bumps-0.38)*9*profile;
+  if(profile>0.22&&profile<0.58)hMtn+=Math.sin((profile-0.22)/0.36*Math.PI)*5;
+  var rock=fbm(wx/20,wz/20,2,SEED+40);
+  if(profile>0.42&&rock>0.72)hMtn+=(rock-0.72)*18;
+  if(isMain){
+    var dx2=wx-(mx+165),dz2=wz-(mz+115);
+    var rd2=Math.sqrt(dx2*dx2+dz2*dz2);
+    var t2=ss(Math.max(0,1-rd2/125));
+    var h2=hPlain+t2*24+(fbm(wx/42,wz/42,2,SEED+51)-0.4)*5*t2;
+    if(h2>hMtn)hMtn=hMtn*0.4+h2*0.6;
+  }
+  var h;
+  if(d>0.80)h=hBeach;
+  else if(d>0.52){var u=ss((d-0.52)/0.28);h=hPlain+(hBeach-hPlain)*u;}
+  else{
+    h=Math.max(hPlain,hMtn);
+    if(d>0.44){var v=ss((d-0.44)/0.08);h=h+(hPlain-h)*v;}
+  }
+  var ef=Math.max(0,Math.min(1,(0.95-d)/0.18));ef=ef*ef*(3-2*ef);
+  h=SEA_LEVEL+1+(h-SEA_LEVEL-1)*ef;
+  return Math.max(SEA_LEVEL+1,Math.min(CHUNK_HEIGHT-8,h));
+}
+function getH(wx,wz){
+  var isl=getIsland(wx,wz);
+  if(isl===0){var nearA=isleDistA(wx,wz),nearB=isleDistB(wx,wz),nearC=isleDistC(wx,wz),cd=Math.min(nearA,nearB,nearC)-1.0,t=Math.max(0,Math.min(1,(-cd)*4)),floor=SEA_LEVEL-6+Math.floor(fbm(wx/80,wz/80,2,SEED+999)*4);return Math.max(3,Math.floor(floor+(SEA_LEVEL-1-floor)*t));}
+  if(isl===1)return Math.floor(getHForIsle(wx,wz,ISLE_A,isleDistA));
+  if(isl===2)return Math.floor(getHForIsle(wx,wz,ISLE_B,isleDistB));
+  return Math.floor(getHForIsle(wx,wz,ISLE_C,isleDistC));
+}
+function ckey(cx,cz){return cx+','+cz;}
+function setBlockRaw(wx,wy,wz,type){if(wy<0||wy>=CHUNK_HEIGHT)return;var cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE),data=chunks.get(ckey(cx,cz));if(!data)return;var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;}
+
+function getLakeCell(wx,wz){return{cx:Math.floor(wx/48)*48+24,cz:Math.floor(wz/48)*48+24};}
+function isLake(wx,wz){var biome=getBiome(wx,wz);if(biome==='ocean'||biome==='beach'||biome==='mountain')return false;var cell=getLakeCell(wx,wz);if(hash(cell.cx*3.1,cell.cz*2.7,SEED+4242)<0.70)return false;var h=getH(cell.cx,cell.cz);if(h<=SEA_LEVEL+2||h>SEA_LEVEL+40)return false;var radius=8+Math.floor(hash(cell.cx,cell.cz,SEED+1234)*8),dx=wx-cell.cx,dz=wz-cell.cz;return dx*dx+dz*dz<=radius*radius;}
+function getLakeSurfaceY(wx,wz){var cell=getLakeCell(wx,wz),minH=999;for(var dx=-6;dx<=6;dx+=3)for(var dz=-6;dz<=6;dz+=3){var hh=getH(cell.cx+dx,cell.cz+dz);if(hh>SEA_LEVEL+2&&hh<minH)minH=hh;}return minH>SEA_LEVEL+2?minH-1:SEA_LEVEL+3;}
+function lakeDepth(wx,wz){var cell=getLakeCell(wx,wz);return 1+Math.floor(hash(cell.cx,cell.cz,SEED+5678)*2);}
+
+
+// ════════════════════════════════════════════════════════
+//  GROTTE PRINCIPALE — labyrinthe sous l'île 1
+// ════════════════════════════════════════════════════════
+var CAVE_NET={ready:false,CELL:16,Y:8,H:4,open:{},conn:{},rooms:{},entrance:null,entrances:[],camps:[],safes:[],loots:[],campSpawns:[]};
+var _caveFogW=280,_caveFogH=280;
+var _caveFog=new Uint8Array(_caveFogW*_caveFogH);
+var _caveFogB={wx0:-300,wx1:300,wz0:-400,wz1:120};
+var _wasInCave=false;
+
+function caveInRegion(wx,wz){
+  if(getIsland(wx,wz)!==1)return false;
+  var d=isleDistA(wx,wz);
+  return d<0.50&&d>0.18&&wz<90&&wz>-380&&wx>-300&&wx<300;
+}
+function _ck(cx,cz){return cx+','+cz;}
+
+function initCaveNet(){
+  if(CAVE_NET.ready)return;
+  CAVE_NET.ready=true;
+  var CELL=CAVE_NET.CELL, nodes=[];
+  var cz0=Math.floor(-380/CELL),cz1=Math.floor(90/CELL);
+  var cx0=Math.floor(-300/CELL),cx1=Math.floor(300/CELL);
+  for(var cz=cz0;cz<=cz1;cz++)for(var cx=cx0;cx<=cx1;cx++){
+    if(!caveInRegion(cx*CELL+8,cz*CELL+8))continue;
+    nodes.push({cx:cx,cz:cz});
+    CAVE_NET.open[_ck(cx,cz)]=false;
+  }
+  if(!nodes.length)return;
+  var rng=Math.floor(SEED*9999+77777)&0x7fffffff;
+  function rnd(){rng=(rng*1103515245+12345)&0x7fffffff;return rng/0x7fffffff;}
+  // Entrée = cellule la plus au nord (proche du spawn)
+  nodes.sort(function(a,b){return b.cz-a.cz;});
+  var start=nodes[Math.floor(rnd()*Math.min(8,nodes.length))];
+  var stack=[start];
+  CAVE_NET.open[_ck(start.cx,start.cz)]=true;
+  var dirs=[[0,1,'n','s'],[0,-1,'s','n'],[1,0,'e','w'],[-1,0,'w','e']];
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  while(stack.length){
+    var cur=stack[stack.length-1],k=_ck(cur.cx,cur.cz);
+    if(!CAVE_NET.conn[k])CAVE_NET.conn[k]={n:0,s:0,e:0,w:0};
+    var order=shuffle(dirs.slice()),found=false;
+    for(var i=0;i<order.length;i++){
+      var nx=cur.cx+order[i][0],nz=cur.cz+order[i][1],nk=_ck(nx,nz);
+      if(CAVE_NET.open[nk]===undefined||CAVE_NET.open[nk])continue;
+      CAVE_NET.open[nk]=true;
+      if(!CAVE_NET.conn[nk])CAVE_NET.conn[nk]={n:0,s:0,e:0,w:0};
+      CAVE_NET.conn[k][order[i][2]]=1;
+      CAVE_NET.conn[nk][order[i][3]]=1;
+      stack.push({cx:nx,cz:nz});found=true;break;
+    }
+    if(!found)stack.pop();
+  }
+  // Boucles extra (se perdre)
+  for(var li=0;li<nodes.length;li++){
+    if(rnd()>0.14)continue;
+    var a=nodes[li],ak=_ck(a.cx,a.cz);
+    if(!CAVE_NET.open[ak])continue;
+    var d2=dirs[Math.floor(rnd()*4)],bk=_ck(a.cx+d2[0],a.cz+d2[1]);
+    if(!CAVE_NET.open[bk])continue;
+    CAVE_NET.conn[ak][d2[2]]=1;
+    if(!CAVE_NET.conn[bk])CAVE_NET.conn[bk]={n:0,s:0,e:0,w:0};
+    CAVE_NET.conn[bk][d2[3]]=1;
+  }
+  // 3 entrées extérieures, écartées (nord / sud / est)
+  CAVE_NET.entrances=[];
+  var opened=nodes.filter(function(n){return CAVE_NET.open[_ck(n.cx,n.cz)];});
+  function pickEntrance(scoreFn){
+    var best=null,bs=-1e9;
+    for(var i=0;i<opened.length;i++){
+      var n=opened[i],kk=_ck(n.cx,n.cz);
+      if(CAVE_NET.rooms[kk]==='entrance')continue;
+      var sc=scoreFn(n);
+      if(sc>bs){bs=sc;best=n;}
+    }
+    return best;
+  }
+  var eN=pickEntrance(function(n){return n.cz*3-Math.abs(n.cx)*0.4;});
+  var eS=pickEntrance(function(n){return -n.cz*3-Math.abs(n.cx)*0.4;});
+  var eE=pickEntrance(function(n){return n.cx*3-Math.abs(n.cz)*0.25;});
+  [eN,eS,eE].forEach(function(e){
+    if(!e)return;
+    var kk=_ck(e.cx,e.cz);
+    if(CAVE_NET.rooms[kk]==='entrance')return;
+    CAVE_NET.rooms[kk]='entrance';
+    CAVE_NET.entrances.push({cx:e.cx,cz:e.cz,wx:e.cx*CELL+8,wz:e.cz*CELL+8});
+  });
+  CAVE_NET.entrance=CAVE_NET.entrances[0]||{cx:start.cx,cz:start.cz,wx:start.cx*CELL+8,wz:start.cz*CELL+8};
+  var dead=[],junct=[],hall=[];
+  for(var ni=0;ni<nodes.length;ni++){
+    var nd=nodes[ni],kk=_ck(nd.cx,nd.cz);
+    if(!CAVE_NET.open[kk]||CAVE_NET.rooms[kk]==='entrance')continue;
+    var c=CAVE_NET.conn[kk]||{},deg=(c.n?1:0)+(c.s?1:0)+(c.e?1:0)+(c.w?1:0);
+    nd.deg=deg;
+    if(deg<=1)dead.push(nd);
+    else if(deg>=3)junct.push(nd);
+    else hall.push(nd);
+  }
+  function take(arr,n,type,bucket){
+    shuffle(arr);
+    for(var i=0;i<n&&i<arr.length;i++){
+      CAVE_NET.rooms[_ck(arr[i].cx,arr[i].cz)]=type;
+      var rec={cx:arr[i].cx,cz:arr[i].cz,x:arr[i].cx*CELL+8,z:arr[i].cz*CELL+8,spawned:false};
+      if(bucket)bucket.push(rec);
+    }
+    arr.splice(0,n);
+  }
+  take(dead,5,'loot',CAVE_NET.loots);
+  take(dead,3,'safe',CAVE_NET.safes);
+  take(junct,1,'camp',CAVE_NET.camps);
+  CAVE_NET.campSpawns=CAVE_NET.camps.slice();
+}
+
+function caveCellInfo(wx,wz){
+  initCaveNet();
+  var CELL=CAVE_NET.CELL;
+  var cx=Math.floor(wx/CELL),cz=Math.floor(wz/CELL);
+  var k=_ck(cx,cz);
+  if(!CAVE_NET.open[k])return null;
+  return {cx:cx,cz:cz,k:k,room:CAVE_NET.rooms[k]||'corr',conn:CAVE_NET.conn[k]||{n:0,s:0,e:0,w:0},
+    lx:((wx%CELL)+CELL)%CELL, lz:((wz%CELL)+CELL)%CELL};
+}
+function isCaveFloor(wx,wz){
+  var info=caveCellInfo(wx,wz);if(!info)return false;
+  var lx=info.lx,lz=info.lz,c=info.conn,room=info.room;
+  var isRoom=room==='camp'||room==='safe'||room==='loot'||room==='entrance';
+  if(isRoom){
+    if(lx>=2&&lx<=13&&lz>=2&&lz<=13)return true;
+  }
+  var hw=2;
+  var throughX=(lz>=8-hw&&lz<=8+hw)&&((c.w&&lx<=8)||(c.e&&lx>=8)||(lx>=8-hw&&lx<=8+hw));
+  var throughZ=(lx>=8-hw&&lx<=8+hw)&&((c.s&&lz<=8)||(c.n&&lz>=8)||(lz>=8-hw&&lz<=8+hw));
+  return throughX||throughZ;
+}
+function isSafeCave(wx,wz){
+  var info=caveCellInfo(wx,wz);
+  return !!(info&&info.room==='safe');
+}
+function playerInCave(){
+  if(typeof player==='undefined')return false;
+  var wx=Math.floor(player.pos.x),wz=Math.floor(player.pos.z);
+  if(!isCaveFloor(wx,wz))return false;
+  return player.pos.y<getH(wx,wz)-3;
+}
+
+function carveMainCave(data,idx,cx,cz,ox,oz){
+  initCaveNet();
+  var k=_ck(cx,cz);
+  if(!CAVE_NET.open[k])return;
+  var CS=CHUNK_SIZE,Y=CAVE_NET.Y,H=CAVE_NET.H;
+  var info={room:CAVE_NET.rooms[k]||'corr',conn:CAVE_NET.conn[k]||{n:0,s:0,e:0,w:0}};
+  var isRoom=info.room==='camp'||info.room==='safe'||info.room==='loot'||info.room==='entrance';
+  function set(lx,y,lz,t){if(lx<0||lx>=CS||lz<0||lz>=CS||y<0||y>=CHUNK_HEIGHT)return;data[idx(lx,y,lz)]=t;}
+  for(var lz=0;lz<CS;lz++)for(var lx=0;lx<CS;lx++){
+    var wx=ox+lx,wz=oz+lz;
+    if(!isCaveFloor(wx,wz))continue;
+    var hSurf=getH(wx,wz);
+    set(lx,Y-1,lz,info.room==='safe'?B_WOOD:(info.room==='loot'?B_STONE:B_GRAVEL));
+    for(var y=Y;y<Y+H;y++){
+      if(y>=hSurf-2)continue;
+      set(lx,y,lz,B_AIR);
+    }
+    // minerai sur le plafond
+    if(hash(wx,wz,SEED+9100)>0.92)set(lx,Y+H,lz,B_COAL);
+    if(hash(wx,wz,SEED+9101)>0.97)set(lx,Y+H,lz,B_IRON);
+  }
+
+  // Décor selon la salle
+  var room=info.room,c=info.conn;
+  if(room==='safe'){
+    for(var i=3;i<=12;i++){
+      if(i===3||i===12){set(i,Y,3,B_FENCE);set(i,Y,12,B_FENCE);set(3,Y,i,B_FENCE);set(12,Y,i,B_FENCE);}
+    }
+    set(8,Y,8,B_CAMPFIRE);set(7,Y,8,B_GRILL);
+    set(5,Y,5,B_BED);set(10,Y,5,B_CHEST);
+    set(4,Y+1,4,B_TORCH);set(11,Y+1,4,B_TORCH);set(4,Y+1,11,B_TORCH);set(11,Y+1,11,B_TORCH);
+    set(8,Y,10,B_CHEST);
+  } else if(room==='camp'){
+    set(8,Y,8,B_CAMPFIRE);
+    set(5,Y,5,B_WOOD);set(5,Y+1,5,B_WOOD);set(5,Y+2,5,B_FENCE);
+    set(11,Y,5,B_WOOD);set(11,Y+1,5,B_FENCE);
+    set(5,Y,11,B_WOOD);set(5,Y+1,11,B_FENCE);
+    set(11,Y,11,B_TENT);set(10,Y,11,B_TENT);
+    set(9,Y,6,B_CHEST);
+    set(4,Y+1,8,B_TORCH);
+    set(6,Y,10,B_STUMP);set(12,Y,7,B_NETTLES);
+  } else if(room==='loot'){
+    set(8,Y,8,B_STONE);set(8,Y+1,8,B_CHEST);
+    set(7,Y,8,B_STONE);set(9,Y,8,B_STONE);
+    set(8,Y,7,B_IRON);set(8,Y,9,B_IRON);
+    set(5,Y+1,5,B_TORCH);set(11,Y+1,11,B_TORCH);
+    set(6,Y,6,B_MUSHROOM_BLOCK);
+  } else if(room==='entrance'){
+    set(8,Y,8,B_GRAVEL);set(7,Y,8,B_GRAVEL);set(8,Y,7,B_GRAVEL);set(9,Y,8,B_GRAVEL);
+    set(4,Y+1,4,B_TORCH);set(11,Y+1,4,B_TORCH);set(4,Y+1,11,B_TORCH);set(11,Y+1,11,B_TORCH);
+    set(6,Y,6,B_CHEST);
+    // Puits 3x3 + escalier + arche visible en surface
+    var h0=getH(ox+8,oz+8);
+    for(var sy=Y;sy<=h0+2;sy++){
+      for(var ax=6;ax<=9;ax++)for(var az=6;az<=9;az++){
+        if(ax>=7&&ax<=8&&az>=7&&az<=8)set(ax,sy,az,B_AIR);
+      }
+    }
+    var drop=h0-Y;
+    for(var i=0;i<drop;i++){
+      var yy=Y+i, side=Math.floor(i/3)%4, o=i%3;
+      var sx=8,sz=8;
+      if(side===0){sx=6;sz=6+o;}
+      else if(side===1){sx=6+o;sz=9;}
+      else if(side===2){sx=9;sz=9-o;}
+      else {sx=9-o;sz=6;}
+      set(sx,yy,sz,B_STONE);
+      if(i%3===0)set(sx,yy+1,sz,B_TORCH);
+    }
+    var hy=h0;
+    for(var ax=5;ax<=10;ax++)for(var az=5;az<=10;az++){
+      var ring=(ax===5||ax===10||az===5||az===10);
+      var inner=(ax>=7&&ax<=8&&az>=7&&az<=8);
+      if(ring){
+        set(ax,hy,az,B_STONE);
+        set(ax,hy+1,az,B_STONE);
+        if((ax+az)%2===0)set(ax,hy+2,az,B_STONE);
+      }
+      if(inner){
+        set(ax,hy,az,B_AIR);set(ax,hy+1,az,B_AIR);set(ax,hy+2,az,B_AIR);
+      }
+    }
+    set(5,hy+2,5,B_TORCH);set(10,hy+2,5,B_TORCH);
+    set(5,hy+2,10,B_TORCH);set(10,hy+2,10,B_TORCH);
+    set(5,hy+3,7,B_TORCH);set(10,hy+3,8,B_TORCH);
+  } else {
+    // couloir : quelques champignons / gravats
+    if(hash(cx,cz,SEED+9200)>0.7)set(8,Y,8,B_GRAVEL);
+    if(hash(cx,cz,SEED+9201)>0.82)set(7,Y,9,B_MUSHROOM_BLOCK);
+    if(hash(cx,cz,SEED+9202)>0.9)set(9,Y+1,7,B_TORCH);
+  }
+}
+
+function worldToCaveFog(wx,wz){
+  var b=_caveFogB;
+  var fx=Math.floor((wx-b.wx0)/(b.wx1-b.wx0)*_caveFogW);
+  var fz=Math.floor((wz-b.wz0)/(b.wz1-b.wz0)*_caveFogH);
+  return{fx:Math.max(0,Math.min(_caveFogW-1,fx)),fz:Math.max(0,Math.min(_caveFogH-1,fz))};
+}
+function revealCaveFog(wx,wz,radius){
+  var b=_caveFogB,ww=b.wx1-b.wx0,wh=b.wz1-b.wz0;
+  var rPx=Math.ceil(radius/ww*_caveFogW), rPz=Math.ceil(radius/wh*_caveFogH);
+  var fp=worldToCaveFog(wx,wz);
+  for(var fz=fp.fz-rPz;fz<=fp.fz+rPz;fz++)for(var fx=fp.fx-rPx;fx<=fp.fx+rPx;fx++){
+    if(fx<0||fx>=_caveFogW||fz<0||fz>=_caveFogH)continue;
+    var nx=(fx-fp.fx)/Math.max(1,rPx),nz=(fz-fp.fz)/Math.max(1,rPz);
+    if(nx*nx+nz*nz<=1)_caveFog[fz*_caveFogW+fx]=1;
+  }
+}
+
+function renderCaveMap(){
+  var canvas=document.getElementById('map-canvas'),ctx=canvas.getContext('2d'),W=400,H=400;
+  canvas.width=W;canvas.height=H;
+  var b=_caveFogB,ww=b.wx1-b.wx0,wh=b.wz1-b.wz0;
+  function toS(wx,wz){return{sx:Math.floor((wx-b.wx0)/ww*W),sy:Math.floor((wz-b.wz0)/wh*H)};}
+  var img=ctx.createImageData(W,H);
+  for(var py=0;py<H;py++)for(var px=0;px<W;px++){
+    var wx=Math.floor(b.wx0+px/W*ww),wz=Math.floor(b.wz0+py/H*wh);
+    var ffx=Math.floor(px/W*_caveFogW),ffz=Math.floor(py/H*_caveFogH);
+    var explored=_caveFog[ffz*_caveFogW+ffx]===1;
+    var ii=(py*W+px)*4;
+    if(!explored){img.data[ii]=4;img.data[ii+1]=4;img.data[ii+2]=8;img.data[ii+3]=255;continue;}
+    var floor=isCaveFloor(wx,wz);
+    if(!floor){img.data[ii]=18;img.data[ii+1]=16;img.data[ii+2]=14;img.data[ii+3]=255;continue;}
+    var info=caveCellInfo(wx,wz);
+    var r=info?info.room:'corr';
+    var col=[70,68,62];
+    if(r==='safe')col=[40,90,70];
+    else if(r==='camp')col=[90,40,30];
+    else if(r==='loot')col=[120,100,40];
+    else if(r==='entrance')col=[60,80,110];
+    img.data[ii]=col[0];img.data[ii+1]=col[1];img.data[ii+2]=col[2];img.data[ii+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  // légende salles explorées
+  function mark(list,color,label){
+    for(var i=0;i<list.length;i++){
+      var fp=worldToCaveFog(list[i].x,list[i].z);
+      if(!_caveFog[fp.fz*_caveFogW+fp.fx])continue;
+      var p=toS(list[i].x,list[i].z);
+      ctx.fillStyle=color;ctx.fillRect(p.sx-3,p.sy-3,6,6);
+      ctx.fillStyle='#ddd';ctx.font='9px monospace';ctx.fillText(label,p.sx+6,p.sy+3);
+    }
+  }
+  mark(CAVE_NET.safes,'#4ecf8a','Refuge');
+  mark(CAVE_NET.camps,'#e06040','Camp');
+  mark(CAVE_NET.loots,'#e8c040','Trésor');
+  if(CAVE_NET.entrance){
+    var elist=CAVE_NET.entrances&&CAVE_NET.entrances.length?CAVE_NET.entrances:(CAVE_NET.entrance?[CAVE_NET.entrance]:[]);
+    for(var ei=0;ei<elist.length;ei++){
+      var ef=worldToCaveFog(elist[ei].wx,elist[ei].wz);
+      if(!_caveFog[ef.fz*_caveFogW+ef.fx])continue;
+      var ep=toS(elist[ei].wx,elist[ei].wz);
+      ctx.fillStyle='#88aaff';ctx.beginPath();ctx.arc(ep.sx,ep.sy,6,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#cce';ctx.font='9px monospace';ctx.fillText('Entrée',ep.sx+8,ep.sy);
+    }
+  }
+  var pp=toS(player.pos.x,player.pos.z);
+  ctx.save();ctx.translate(pp.sx,pp.sy);ctx.rotate(player.yaw);
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,6);ctx.lineTo(0,3);ctx.lineTo(-5,6);ctx.closePath();ctx.fill();
+  ctx.restore();
+}
+
+
+function genChunk(cx,cz){
+  var key=ckey(cx,cz);if(chunks.has(key))return chunks.get(key);
+  var data=new Uint8Array(CHUNK_SIZE*CHUNK_HEIGHT*CHUNK_SIZE);chunks.set(key,data);
+  var CS=CHUNK_SIZE,CH=CHUNK_HEIGHT,ox=cx*CS,oz=cz*CS;
+  function idx(x,y,z){return x+CS*(y+CH*z);}
+  var treeList=[];
+  for(var lx=0;lx<CS;lx++)for(var lz=0;lz<CS;lz++){
+    var wx=cx*CS+lx,wz=cz*CS+lz,h=getH(wx,wz),biome=getBiome(wx,wz);
+    var lake=h>SEA_LEVEL+2&&isLake(wx,wz),lakeLevel=lake?getLakeSurfaceY(wx,wz):0,lakeBot=lake?lakeLevel-lakeDepth(wx,wz):0;
+    if(lake){h=lakeBot;}
+    else{
+      var bd=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+      for(var bi2=0;bi2<bd.length;bi2++){var nx3=wx+bd[bi2][0],nz3=wz+bd[bi2][1];if(isLake(nx3,nz3)){var nll=getLakeSurfaceY(nx3,nz3);if(h<=nll)h=nll+1;break;}}
+    }
+    var beach=biome==='beach'||(biome==='ocean'&&h>=SEA_LEVEL-1),snowLine=h>SEA_LEVEL+48,highMtn=biome==='mountain'&&h>SEA_LEVEL+22;
+    var surfNoise=hash(wx*3.7+5,wz*2.9+7,SEED+42);
+    for(var y=0;y<CH;y++){
+      var b=B_AIR;
+      if(y===0)b=B_STONE;
+      else if(y<h){
+        if(y>=h-1){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine)b=B_SNOW;else if(highMtn){b=h>SEA_LEVEL+28&&surfNoise>0.32?B_SNOW:(surfNoise>0.38?B_STONE:B_GRAVEL);}else if(biome==='mountain')b=surfNoise>0.62?B_STONE:(surfNoise>0.38?B_GRAVEL:B_GRASS);else b=B_GRASS;}
+        else if(y>=h-2){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine||highMtn)b=hash(wx*1.3,wz*2.1+y,SEED+90)>0.35?B_STONE:B_GRAVEL;else b=B_DIRT;}
+        else if(y>=h-6){if(beach||lake)b=B_SAND;else if(highMtn||biome==='mountain'){var fn=hash(wx*1.7+y*0.3,wz*2.3+y*0.2,SEED+91);b=fn>0.42?B_STONE:fn>0.18?B_GRAVEL:B_DIRT;}else b=B_DIRT;}
+        else{b=B_STONE;var vn=hash(wx+y*3.1,wz*4.3+y,SEED+77);if(vn>0.88)b=B_COAL;else if(vn>0.82)b=B_GRAVEL;if(hash(wx*5+y,wz*3,SEED+33)>0.89&&y<h-8&&y>3)b=B_IRON;}
+      }else if(y>=h&&y<SEA_LEVEL)b=B_WATER;
+      else if(lake&&y>=h&&y<=lakeLevel)b=B_WATER;
+      data[idx(lx,y,lz)]=b;
+    }
+    if(lake)continue;
+    if(biome==='mountain'&&h>SEA_LEVEL+12){
+      var rn=hash(wx*2.3,wz*1.7,SEED+500);
+      if(rn>(highMtn?0.58:0.78)){var rh=1+Math.floor(rn*(highMtn?5:2));for(var ry=h;ry<h+rh&&ry<CH;ry++)if(lx>=0&&lx<CS&&lz>=0&&lz<CS)data[idx(lx,ry,lz)]=snowLine?B_SNOW:B_STONE;
+        var dirs2=[[1,0],[-1,0],[0,1],[0,-1]];for(var di3=0;di3<dirs2.length;di3++){var nlx=lx+dirs2[di3][0],nlz=lz+dirs2[di3][1];if(nlx>=0&&nlx<CS&&nlz>=0&&nlz<CS){var nh2=getH(ox+nlx,oz+nlz);if(hash(ox+nlx,oz+nlz,SEED+501)>0.5)data[idx(nlx,nh2,nlz)]=B_GRAVEL;}}}
+    }
+    if((biome==='forest'||biome==='plain')&&!beach&&h>SEA_LEVEL&&h<CH-12){
+      var tc=(biome==='forest')?0.975:0.988;
+      if(hash(wx*3.7,wz*4.1,SEED+999)>tc){var th=4+Math.floor(hash(wx,wz,SEED+11)*4);for(var ty=h;ty<h+th&&ty<CH;ty++)data[idx(lx,ty,lz)]=B_WOOD;treeList.push({wx:wx,wz:wz,top:h+th,lr:2+Math.floor(th/4),type:'round'});}
+    }
+    if(biome==='mountain'&&!highMtn&&h>SEA_LEVEL+5&&h<CH-16){
+      if(hash(wx*2.9,wz*3.7,SEED+888)>0.990){var pt=5+Math.floor(hash(wx,wz,SEED+22)*5);for(var piy=h;piy<h+pt&&piy<CH;piy++)data[idx(lx,piy,lz)]=B_WOOD;treeList.push({wx:wx,wz:wz,top:h+pt,lr:pt,type:'pine'});}
+    }
+    // Plantes sauvages — rares pour forcer la recherche
+    if(!beach&&!lake&&h>SEA_LEVEL&&h<CHUNK_HEIGHT-2){
+      if(biome==='forest'&&hash(wx*5.3,wz*4.7,SEED+6000)>0.993){
+        data[idx(lx,h,lz)]=B_BERRY_BUSH;}
+      if((biome==='forest'||biome==='mountain')&&hash(wx*6.1,wz*5.3,SEED+6001)>0.994){
+        data[idx(lx,h,lz)]=B_MUSHROOM_BLOCK;}
+      if((biome==='forest'||biome==='plain')&&hash(wx*7.3,wz*8.1,SEED+6002)>0.997){
+        data[idx(lx,h,lz)]=B_HERB_BLOCK;}
+      if(biome==='forest'&&hash(wx*8.7,wz*9.3,SEED+6003)>0.987){
+        data[idx(lx,h,lz)]=B_NETTLES;}
+    }
+  }
+  for(var ti=0;ti<treeList.length;ti++){
+    var tr=treeList[ti];
+    if(tr.type==='round'){var lr2=tr.lr;for(var ldy=-lr2;ldy<=lr2;ldy++)for(var ldx=-lr2;ldx<=lr2;ldx++)for(var ldz=-lr2;ldz<=lr2;ldz++){if(Math.abs(ldx)+Math.abs(ldz)+Math.abs(ldy)>lr2+1)continue;var ly=tr.top+ldy;if(ly<0||ly>=CH)continue;if(getBlock(tr.wx+ldx,ly,tr.wz+ldz)===B_AIR)setBlockRaw(tr.wx+ldx,ly,tr.wz+ldz,B_LEAF);}}
+    else{var ph=tr.lr;for(var pdy2=-1;pdy2<=ph;pdy2++){var pr2=Math.max(0,Math.floor((ph-pdy2)*0.6));for(var pdx2=-pr2;pdx2<=pr2;pdx2++)for(var pdz2=-pr2;pdz2<=pr2;pdz2++){if(Math.abs(pdx2)+Math.abs(pdz2)>pr2)continue;var py2=tr.top+pdy2;if(py2<0||py2>=CH)continue;if(getBlock(tr.wx+pdx2,py2,tr.wz+pdz2)===B_AIR)setBlockRaw(tr.wx+pdx2,py2,tr.wz+pdz2,B_LEAF);}}}
+  }
+  var chunkCX=cx*CS+8,chunkCZ=cz*CS+8;
+  initCaveNet();
+  carveMainCave(data,idx,cx,cz,ox,oz);
+  if(getIsland(chunkCX,chunkCZ)>0 && !CAVE_NET.open[_ck(cx,cz)]){
+    // Grottes secondaires (hors labyrinthe principal)
+    for(var lx2=0;lx2<CS;lx2++)for(var lz2=0;lz2<CS;lz2++){
+      var wx2=ox+lx2,wz2=oz+lz2;
+      var hSurf=getH(wx2,wz2);
+      // Niveaux de caverne : bas (25%), milieu (50%), profond (15%)
+      var caveLevels=[Math.floor(hSurf*0.25),Math.floor(hSurf*0.50),Math.floor(hSurf*0.15)];
+      for(var ci=0;ci<3;ci++){
+        var cy=caveLevels[ci];if(cy<4||cy>hSurf-8)continue;
+        var caveThresh=ci===2?0.72:0.65; // grottes profondes plus rares
+        if(fbm(wx2/30.0,cy/12.0+wz2/30.0,3,SEED+3000+ci*500)<caveThresh)continue;
+        // Creuser une chambre de 2-4 blocs de hauteur
+        var caveH=2+Math.floor(hash(wx2,cy,wz2+SEED)*3);
+        for(var tw=-2;tw<=2;tw++)for(var th=0;th<caveH;th++){
+          var tyy=cy+th;if(tyy<2||tyy>=hSurf-2)continue;
+          var tlx=lx2+tw;
+          if(Math.abs(tw)===2&&Math.random()<0.5)continue; // bords irréguliers
+          if(tlx>=0&&tlx<CS){
+            var blk=data[idx(tlx,tyy,lz2)];
+            if(blk===B_STONE||blk===B_COAL||blk===B_IRON||blk===B_GRAVEL)data[idx(tlx,tyy,lz2)]=B_AIR;
+          } else setBlockRaw(wx2+tw,tyy,wz2,B_AIR);
+        }
+        // Sol de la grotte : gravier + charbon + fer occasionnel
+        if(lx2>=0&&lx2<CS){
+          if(cy>0&&(data[idx(lx2,cy-1,lz2)]===B_STONE||data[idx(lx2,cy-1,lz2)]===B_AIR))
+            data[idx(lx2,cy-1,lz2)]=B_GRAVEL;
+          // Veines de minerai sur les murs
+          if(cy+caveH<hSurf-1){
+            var oreRoll=hash(lx2*3.7,cy+lz2*2.1,SEED+4444);
+            if(oreRoll>0.85&&lx2<CS)data[idx(lx2,cy+caveH,lz2)]=B_COAL;
+            if(oreRoll>0.95&&lx2<CS)data[idx(lx2,cy+caveH,lz2)]=B_IRON; // fer en profondeur
+          }
+          // Coffre rare dans les grottes profondes
+          if(ci===2&&hash(lx2*5.3,cy*7.1,wz2*3.9+SEED)>0.98&&lx2<CS){
+            data[idx(lx2,cy,lz2)]=B_CHEST;
+          }
+        }
+      }
+    }
+  }
+  if(!genChunk._villages){
+    genChunk._villages=[];
+    function addVillages(isleId,need,ocx,ocz,rMin,rMax,sep){
+      var added=0;
+      for(var vt=0;vt<90&&added<need;vt++){
+        var va=(SEED*6.28+isleId*2.094+vt*0.21+added*2.1)%(Math.PI*2);
+        var vr=rMin+hash(isleId,vt,SEED+333)*(rMax-rMin);
+        var vwx2=Math.floor(ocx+Math.cos(va)*vr),vwz2=Math.floor(ocz+Math.sin(va)*vr);
+        if(getIsland(vwx2,vwz2)!==isleId)continue;
+        var vb2=getBiome(vwx2,vwz2);
+        if(isleId===1){if(vb2!=='plain'&&vb2!=='forest')continue;}
+        else{if(vb2==='ocean'||vb2==='beach')continue;}
+        var vh2=getH(vwx2,vwz2);
+        if(vh2<SEA_LEVEL+2||vh2>SEA_LEVEL+30)continue;
+        var tooClose=false;
+        for(var vc=0;vc<genChunk._villages.length;vc++){
+          var ddx=genChunk._villages[vc].x-vwx2,ddz=genChunk._villages[vc].z-vwz2;
+          if(ddx*ddx+ddz*ddz<sep*sep){tooClose=true;break;}
+        }
+        if(tooClose)continue;
+        genChunk._villages.push({x:vwx2,z:vwz2,h:vh2});added++;
+      }
+      if(added<need){
+        var vwx2=Math.floor(ocx+(hash(isleId,8,SEED)-0.5)*rMin*0.5);
+        var vwz2=Math.floor(ocz+(hash(isleId,9,SEED)-0.5)*rMin*0.5);
+        var vh2=getH(vwx2,vwz2);
+        if(vh2>SEA_LEVEL+1)genChunk._villages.push({x:vwx2,z:vwz2,h:Math.max(vh2,SEA_LEVEL+3)});
+      }
+    }
+    addVillages(1,3,ISLE_A.cx,ISLE_A.cz,250,540,170);
+    addVillages(2,1,ISLE_B.cx,ISLE_B.cz,40,110,80);
+    addVillages(3,1,ISLE_C.cx,ISLE_C.cz,40,110,80);
+  }
+  for(var vi2=0;vi2<genChunk._villages.length;vi2++){var vill=genChunk._villages[vi2],villCx=Math.floor(vill.x/CS),villCz=Math.floor(vill.z/CS);if(Math.abs(cx-villCx)<=2&&Math.abs(cz-villCz)<=2)genVillage(data,idx,cx,cz,villCx,villCz,vill.x,vill.h,vill.z);}
+  if(getIsland(ox+8,oz+8)===1&&hash(cx*1.7,cz*2.3,SEED+9999)>0.9978){
+    var tooNearVill=false;
+    if(genChunk._villages){
+      for(var rv=0;rv<genChunk._villages.length;rv++){
+        var rdx=genChunk._villages[rv].x-(ox+8),rdz=genChunk._villages[rv].z-(oz+8);
+        if(rdx*rdx+rdz*rdz<90*90){tooNearVill=true;break;}
+      }
+    }
+    if(!tooNearVill){
+      var rh=getH(ox+8,oz+8);
+      if(rh>SEA_LEVEL+2&&rh<SEA_LEVEL+30)genRuin(data,idx,6,rh,6,cx,cz);
+    }
+  }
+  // Appliquer les blocs modifiés (sauvegarde) sur ce chunk
+  if(_modifiedBlocks){
+    var cs2=CHUNK_SIZE,ch2=CHUNK_HEIGHT;
+    var x0=cx*cs2,z0=cz*cs2,x1=x0+cs2,z1=z0+cs2;
+    for(var _mk in _modifiedBlocks){
+      var _mp=_mk.split(',');
+      var _mx=parseInt(_mp[0]),_my=parseInt(_mp[1]),_mz=parseInt(_mp[2]);
+      if(_mx>=x0&&_mx<x1&&_mz>=z0&&_mz<z1&&_my>=0&&_my<ch2){
+        var _lx2=_mx-x0,_lz2=_mz-z0;
+        data[_lx2+cs2*(_my+ch2*_lz2)]=_modifiedBlocks[_mk];
+      }
+    }
+  }
+  return data;
+}
+
+function genVillage(data,idx,cx,cz,vcx,vcz,vwx,vh,vwz){
+  var CS2=CHUNK_SIZE;
+  function sb(wx,wy,wz,type){var lx=wx-cx*CS2,lz=wz-cz*CS2;if(lx<0||lx>=CS2||lz<0||lz>=CS2||wy<0||wy>=CHUNK_HEIGHT)return;data[idx(lx,wy,lz)]=type;}
+  function hsh(a,b,c){return hash(a,b,SEED+(c||0));}
+  var R=14;
+
+  // Terrasse du camp (niveau vh) : terre battue, pas un parking de gravier
+  for(var fx=-R;fx<=R;fx++)for(var fz=-R;fz<=R;fz++){
+    if(fx*fx+fz*fz>R*R+8)continue;
+    var gh=getH(vwx+fx,vwz+fz);
+    if(vh>gh){for(var fy=gh;fy<vh;fy++)sb(vwx+fx,fy,vwz+fz,B_DIRT);}
+    var rr=hsh(vwx+fx,vwz+fz,11);
+    sb(vwx+fx,vh,vwz+fz,rr>0.62?B_GRAVEL:B_DIRT);
+    sb(vwx+fx,vh+1,vwz+fz,B_AIR);
+    sb(vwx+fx,vh+2,vwz+fz,B_AIR);
+    sb(vwx+fx,vh+3,vwz+fz,B_AIR);
+  }
+
+  // Chemins vers les portes
+  for(var p=-R;p<=R;p++){
+    sb(vwx,vh,vwz+p,B_GRAVEL);sb(vwx+1,vh,vwz+p,B_DIRT);
+    sb(vwx+p,vh,vwz,B_GRAVEL);sb(vwx+p,vh,vwz+1,B_DIRT);
+  }
+
+  // Palissade irrégulière (pieux de hauteurs différentes, pointes)
+  function isGate(a){return Math.abs(a)<=1;}
+  for(var pa=-R;pa<=R;pa++){
+    var sides=[[vwx+pa,vwz-R],[vwx+pa,vwz+R],[vwx-R,vwz+pa],[vwx+R,vwz+pa]];
+    for(var si=0;si<4;si++){
+      var sx=sides[si][0],sz=sides[si][1];
+      if(isGate(pa))continue;
+      var stake=3+Math.floor(hsh(sx,sz,21)*4);
+      sb(sx,vh,sz,B_STONE);
+      for(var ph2=1;ph2<stake;ph2++)sb(sx,vh+ph2,sz,B_WOOD);
+      if(hsh(sx,sz,22)>0.45)sb(sx,vh+stake,sz,B_FENCE);
+      if(hsh(sx,sz,23)>0.82)sb(sx,vh+stake,sz,B_TORCH);
+      if(hsh(sx,sz,24)>0.7)sb(sx,vh+Math.floor(stake*0.6),sz+((si<2)?(si===0?-1:1):0),B_LEAF);
+    }
+  }
+  // Portes : poteaux + ouverture
+  var gates=[[0,-R],[0,R],[-R,0],[R,0]];
+  for(var gi=0;gi<4;gi++){
+    var gx=vwx+gates[gi][0],gz=vwz+gates[gi][1];
+    for(var go=-2;go<=2;go++){
+      var gxx=gates[gi][0]===0?gx+go:gx, gzz=gates[gi][1]===0?gz+go:gz;
+      if(Math.abs(go)===2){
+        sb(gxx,vh,gzz,B_WOOD);sb(gxx,vh+1,gzz,B_WOOD);sb(gxx,vh+2,gzz,B_WOOD);sb(gxx,vh+3,gzz,B_FENCE);
+      } else {
+        for(var gy=1;gy<6;gy++)sb(gxx,vh+gy,gzz,B_AIR);
+        sb(gxx,vh,gzz,B_GRAVEL);
+      }
+    }
+  }
+
+  // Place centrale : cercle de pierre + grand feu
+  for(var fp=-2;fp<=2;fp++)for(var fd=-2;fd<=2;fd++){
+    if(fp*fp+fd*fd>5)continue;
+    sb(vwx+fp,vh,vwz+fd,(Math.abs(fp)===2||Math.abs(fd)===2)?B_STONE:B_GRAVEL);
+  }
+  sb(vwx,vh+1,vwz,B_CAMPFIRE);
+  sb(vwx+1,vh+1,vwz,B_CAMPFIRE);
+  sb(vwx,vh+1,vwz+1,B_GRILL);
+  sb(vwx-2,vh+2,vwz,B_TORCH);
+  sb(vwx+2,vh+2,vwz,B_TORCH);
+
+  // Totems / effigies (The Forest)
+  var totems=[[6,4],[-7,5],[5,-6],[-5,-5],[8,0],[-8,2]];
+  for(var ti=0;ti<totems.length;ti++){
+    var tx=vwx+totems[ti][0],tz=vwz+totems[ti][1];
+    var tht=3+Math.floor(hsh(tx,tz,31)*3);
+    sb(tx,vh,tz,B_WOOD);
+    for(var ty=1;ty<tht;ty++)sb(tx,vh+ty,tz,B_WOOD);
+    sb(tx,vh+tht,tz,B_FENCE);
+    if(hsh(tx,tz,32)>0.5)sb(tx,vh+tht+1,tz,B_FENCE);
+    if(hsh(tx,tz,33)>0.6)sb(tx+1,vh+tht-1,tz,B_FENCE);
+    if(hsh(tx,tz,34)>0.5)sb(tx,vh+2,tz+1,B_TORCH);
+  }
+
+  // Tentes (abris de toile)
+  var tents=[[8,8],[-9,7],[7,-9],[-8,-8]];
+  for(var ni=0;ni<tents.length;ni++){
+    var nx=vwx+tents[ni][0],nz=vwz+tents[ni][1];
+    for(var tw=-1;tw<=1;tw++)for(var td=-1;td<=1;td++){
+      sb(nx+tw,vh,nz+td,B_DIRT);
+      if(Math.abs(tw)+Math.abs(td)<2)sb(nx+tw,vh+1,nz+td,B_TENT);
+    }
+    sb(nx,vh+2,nz,B_TENT);
+    sb(nx,vh+1,nz,B_AIR);
+    if(ni%2===0)sb(nx,vh+1,nz,B_CHEST);
+    else sb(nx,vh+1,nz,B_BED);
+    sb(nx+1,vh+1,nz+1,B_TORCH);
+  }
+
+  // Abri de bois (lean-to)
+  var lx0=vwx-3,lz0=vwz+8,lh=vh;
+  for(var ly=0;ly<3;ly++){
+    for(var lw=0;lw<4;lw++){sb(lx0+lw,lh+ly,lz0,B_WOOD);sb(lx0+lw,lh+ly,lz0+3,B_WOOD);}
+    sb(lx0,lh+ly,lz0+1,B_WOOD);sb(lx0,lh+ly,lz0+2,B_WOOD);
+  }
+  for(var rw=0;rw<4;rw++){sb(lx0+rw,lh+3,lz0,B_STAIRS);sb(lx0+rw,lh+3,lz0+1,B_WOOD);sb(lx0+rw,lh+3,lz0+2,B_WOOD);sb(lx0+rw,lh+3,lz0+3,B_STAIRS);}
+  sb(lx0+3,lh,lz0+1,B_AIR);sb(lx0+3,lh+1,lz0+1,B_AIR); // entrée
+  sb(lx0+1,lh,lz0+1,B_CHEST);
+  sb(lx0+1,lh+2,lz0+2,B_TORCH);
+
+  // Tour de guet
+  var wx0=vwx+9,wz0=vwz-3,wh=vh;
+  for(var wy=0;wy<6;wy++){
+    sb(wx0,wh+wy,wz0,B_WOOD);sb(wx0+1,wh+wy,wz0,B_WOOD);
+    sb(wx0,wh+wy,wz0+1,B_WOOD);sb(wx0+1,wh+wy,wz0+1,B_WOOD);
+  }
+  for(var plat=-1;plat<=2;plat++)for(var p2=-1;p2<=2;p2++)sb(wx0+plat,wh+6,wz0+p2,B_WOOD);
+  sb(wx0,wh+7,wz0,B_FENCE);sb(wx0+1,wh+7,wz0,B_FENCE);
+  sb(wx0,wh+7,wz0+1,B_FENCE);sb(wx0+1,wh+7,wz0+1,B_TORCH);
+  sb(wx0,wh,wz0,B_STAIRS);
+
+  // Cages (prisonniers)
+  var cages=[[-10,-2],[4,10]];
+  for(var ci=0;ci<cages.length;ci++){
+    var kx=vwx+cages[ci][0],kz=vwz+cages[ci][1],kh=vh;
+    for(var ck=0;ck<3;ck++)for(var cl=0;cl<3;cl++){
+      if(ck===0||ck===2||cl===0||cl===2){
+        sb(kx+ck,kh,kz+cl,B_WOOD);
+        sb(kx+ck,kh+1,kz+cl,B_FENCE);
+        sb(kx+ck,kh+2,kz+cl,B_FENCE);
+      }
+    }
+    sb(kx+1,kh,kz+1,B_GRAVEL);
+  }
+
+  // Détails : souches, orties, champignons
+  for(var di=0;di<10;di++){
+    var dx=vwx-10+Math.floor(hsh(di,vwx,41)*20);
+    var dz=vwz-10+Math.floor(hsh(di,vwz,42)*20);
+    if(Math.abs(dx-vwx)<3&&Math.abs(dz-vwz)<3)continue;
+    var dt=hsh(dx,dz,43);
+    if(dt>0.75)sb(dx,vh+1,dz,B_NETTLES);
+    else if(dt>0.55)sb(dx,vh+1,dz,B_STUMP);
+    else if(dt>0.4)sb(dx,vh+1,dz,B_MUSHROOM_BLOCK);
+  }
+
+  if(!genChunk._villageSpawns)genChunk._villageSpawns=[];
+  if(cx===vcx&&cz===vcz)genChunk._villageSpawns.push({x:vwx,z:vwz,spawned:false});
+}
+function genRuin(data,idx,lx,rh,lz,cx,cz){
+  var CS2=CHUNK_SIZE;
+  function set(x,y,z,t){if(x<0||x>=CS2||z<0||z>=CS2||y<0||y>=CHUNK_HEIGHT)return;data[idx(x,y,z)]=t;}
+  function hsh(a,b,c){return hash(a,b,SEED+(c||0));}
+  // garder la ruine dans le chunk
+  var maxS=Math.min(8,CS2-lx-1,CS2-lz-1);
+  if(maxS<5)return;
+  var rsize=5+Math.floor(hsh(lx,lz,777)*(maxS-4));
+  var ruinType=Math.floor(hsh(lx*2.3,lz*1.7,888)*3);
+  var mid=Math.floor(rsize/2);
+
+  // Sol brisé commun
+  for(var ds=0;ds<rsize;ds++)for(var dd=0;dd<rsize;dd++){
+    var fl=hsh(lx+ds,lz+dd,100);
+    if(fl>0.35)set(lx+ds,rh-1,lz+dd,fl>0.75?B_GRAVEL:B_STONE);
+    if(fl>0.88)set(lx+ds,rh,lz+dd,B_GRAVEL); // débris
+  }
+
+  if(ruinType===1){
+    // Temple : colonnes cassées, autel, dalles manquantes, mousse
+    var pillar=[[0,0],[rsize-1,0],[0,rsize-1],[rsize-1,rsize-1]];
+    for(var pi=0;pi<4;pi++){
+      var px=lx+pillar[pi][0],pz=lz+pillar[pi][1];
+      var ph=1+Math.floor(hsh(px,pz,210)*5); // 1-5, irrégulier
+      for(var py=0;py<ph;py++)set(px,rh+py,pz,py===ph-1&&hsh(px,py,211)>0.5?B_GRAVEL:B_STONE);
+      if(hsh(px,pz,212)>0.55)set(px,rh+ph,pz,B_LEAF); // lierre
+      if(ph>=3){set(px+ (pi%2? -1:1),rh+1,pz,B_STONE);} // morceau tombé
+    }
+    // Autel
+    set(lx+mid,rh,lz+mid,B_STONE);
+    set(lx+mid,rh+1,lz+mid,B_STONE);
+    set(lx+mid,rh+2,lz+mid,B_TORCH);
+    set(lx+mid,rh+1,lz+mid+1,B_CHEST);
+    // Marches cassées
+    set(lx+mid-1,rh,lz+mid-2,B_STAIRS);
+    set(lx+mid,rh,lz+mid-2,B_STAIRS);
+    if(hsh(lx,lz,213)>0.4)set(lx+mid+1,rh,lz+mid-1,B_STAIRS);
+    // Colonnes intérieures écroulées
+    set(lx+mid-2,rh,lz+1,B_STONE);
+    set(lx+mid-2,rh+1,lz+1,B_GRAVEL);
+    set(lx+2,rh,lz+mid+1,B_STONE);
+  } else if(ruinType===2){
+    // Tour / puits effondré
+    var tw=Math.min(rsize,6);
+    for(var rw=0;rw<tw;rw++)for(var rd=0;rd<tw;rd++){
+      var edge=(rw===0||rd===0||rw===tw-1||rd===tw-1);
+      if(!edge){
+        if(hsh(lx+rw,lz+rd,300)>0.5)set(lx+rw,rh-1,lz+rd,B_GRAVEL);
+        continue;
+      }
+      // un côté presque absent (mur tombé)
+      if(rd===tw-1&&hsh(lx,lz,301)>0.4)continue;
+      var wallH2=1+Math.floor(hsh(lx+rw,lz+rd,302)*5);
+      if(rw===0)wallH2=Math.max(wallH2,3); // un mur encore debout
+      for(var ry2=0;ry2<wallH2;ry2++){
+        if(hsh(lx+rw,ry2+lz,303)<0.18)continue; // trous
+        set(lx+rw,rh+ry2,lz+rd,hsh(lx+rw,ry2,304)>0.85?B_GRAVEL:B_STONE);
+      }
+      if(wallH2>=3&&hsh(lx+rw,lz+rd,305)>0.6)set(lx+rw,rh+wallH2,lz+rd,B_LEAF);
+    }
+    // Poutres restantes
+    set(lx+1,rh+2,lz,B_WOOD);set(lx+2,rh+2,lz,B_WOOD);
+    set(lx,rh+3,lz+1,B_WOOD);
+    // Coffre sous les débris
+    set(lx+Math.floor(tw/2),rh,lz+Math.floor(tw/2),B_CHEST);
+    set(lx+Math.floor(tw/2),rh+1,lz+Math.floor(tw/2),B_GRAVEL);
+    set(lx+1,rh,lz+1,B_TORCH);
+  } else {
+    // Maison en ruine : 2-3 murs, toit effondré, porte, végétation
+    var missingWall=Math.floor(hsh(lx,lz,400)*4); // 0=N 1=E 2=S 3=W tombé
+    for(var rw=0;rw<rsize;rw++)for(var rd=0;rd<rsize;rd++){
+      var n=rd===0,s=rd===rsize-1,w=rw===0,e=rw===rsize-1;
+      if(!(n||s||w||e))continue;
+      if((missingWall===0&&n)||(missingWall===1&&e)||(missingWall===2&&s)||(missingWall===3&&w)){
+        if(hsh(lx+rw,lz+rd,401)>0.35)set(lx+rw,rh,lz+rd,B_GRAVEL); // gravats du mur
+        continue;
+      }
+      var wallH=1+Math.floor(hsh(lx+rw*3,lz+rd,402)*4);
+      // ouverture de porte
+      if(n&&rw===mid){set(lx+rw,rh,lz+rd,B_AIR);set(lx+rw,rh+1,lz+rd,B_AIR);continue;}
+      for(var ry=0;ry<wallH;ry++){
+        if(hsh(lx+rw,ry+lz+rd*7,403)<0.22)continue;
+        var blk=B_STONE;
+        if(hsh(lx+rw,ry,404)>0.78)blk=B_GRAVEL;
+        else if(hsh(lx+rw,ry,405)>0.9)blk=B_WOOD; // poutre
+        set(lx+rw,rh+ry,lz+rd,blk);
+      }
+      if(wallH>=2&&hsh(lx+rw,lz+rd,406)>0.55)set(lx+rw,rh+wallH,lz+rd,B_LEAF);
+    }
+    // Toit effondré à l'intérieur
+    for(var i=1;i<rsize-1;i++){
+      if(hsh(lx+i,lz,410)>0.45)set(lx+i,rh,lz+1,B_STAIRS);
+      if(hsh(lx+i,lz,411)>0.55)set(lx+i,rh,lz+2,B_WOOD);
+      if(hsh(lx,lz+i,412)>0.7)set(lx+1,rh+1,lz+i,B_WOOD);
+    }
+    // Intérieur
+    set(lx+mid,rh,lz+mid,B_CHEST);
+    if(hsh(lx,lz,420)>0.4)set(lx+mid-1,rh,lz+mid,B_TORCH);
+    if(hsh(lx,lz,421)>0.5)set(lx+1,rh,lz+rsize-2,B_NETTLES);
+    if(hsh(lx,lz,422)>0.45)set(lx+rsize-2,rh,lz+1,B_MUSHROOM_BLOCK);
+    if(hsh(lx,lz,423)>0.5)set(lx+2,rh,lz+mid,B_STUMP);
+  }
+}
+
+function getBlock(wx,wy,wz){if(wy<0)return B_STONE;if(wy>=CHUNK_HEIGHT)return B_AIR;var cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE),data=chunks.get(ckey(cx,cz));if(!data)return B_AIR;var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;return data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)];}
+
+var BLOCK_DROPS={};
+BLOCK_DROPS[B_LEAF]=[{id:ITEM_FIBER,qty:1,chance:0.6}];BLOCK_DROPS[B_WOOD]=[{id:ITEM_RESIN,qty:1,chance:0.4}];BLOCK_DROPS[B_COAL]=[{id:B_COAL,qty:1,chance:1.0}];BLOCK_DROPS[B_IRON]=[{id:ITEM_IRON,qty:1,chance:1.0}];
+BLOCK_DROPS[B_BERRY_BUSH]=[{id:ITEM_BERRY,qty:1,chance:0.4},{id:ITEM_FIBER,qty:1,chance:0.8}];
+BLOCK_DROPS[B_BERRY_EMPTY]=[{id:ITEM_FIBER,qty:1,chance:0.9}];
+BLOCK_DROPS[B_MUSHROOM_BLOCK]=[{id:ITEM_MUSHROOM,qty:1,chance:0.65},{id:ITEM_MUSHROOM_TOXIC,qty:1,chance:0.35},{id:ITEM_MUSHROOM_SPORE,qty:1,chance:0.5}];
+BLOCK_DROPS[B_HERB_BLOCK]=[{id:ITEM_HERB,qty:1,chance:0.85},{id:ITEM_HERB,qty:1,chance:0.3}];
+BLOCK_DROPS[B_NETTLES]=[{id:ITEM_FIBER,qty:2,chance:0.9}];
+BLOCK_DROPS[B_STUMP]=[{id:B_WOOD,qty:1,chance:0.6},{id:ITEM_TREE_SEED,qty:1,chance:0.35}];
+BLOCK_DROPS[B_SAPLING]=[{id:ITEM_TREE_SEED,qty:1,chance:0.8}];
+var NO_SELF_DROP={};NO_SELF_DROP[B_COAL]=true;NO_SELF_DROP[B_IRON]=true;NO_SELF_DROP[B_WATER]=true;NO_SELF_DROP[B_AIR]=true;
+NO_SELF_DROP[B_LEAF]=true;NO_SELF_DROP[B_BERRY_BUSH]=true;NO_SELF_DROP[B_BERRY_EMPTY]=true;NO_SELF_DROP[B_MUSHROOM_BLOCK]=true;NO_SELF_DROP[B_HERB_BLOCK]=true;NO_SELF_DROP[B_NETTLES]=true;NO_SELF_DROP[B_SAPLING]=true;
+
+// ════════════════════════════════════════════════════════
+//  ARBRES QUI TOMBENT — entités physiques
+// ════════════════════════════════════════════════════════
+var _fallingTrees=[];
+
+function spawnFallingTree(wx,wy,wz,treeHeight,fallDir){
+  // Construire un mesh tronc + feuillage combiné
+  var group=new THREE.Group();
+  var woodTex=TEX[B_WOOD]?TEX[B_WOOD].side:null;
+  var leafTex=TEX[B_LEAF]?TEX[B_LEAF].top:null;
+
+  // Tronc : empilement de cubes bois
+  for(var ty=0;ty<treeHeight;ty++){
+    var bm=new THREE.Mesh(
+      new THREE.BoxGeometry(0.95,0.95,0.95),
+      new THREE.MeshBasicMaterial({map:woodTex||null,color:woodTex?0xffffff:0x6B4226})
+    );
+    bm.position.set(0,ty+0.5,0);
+    group.add(bm);
+  }
+  // Feuillage au sommet (sphère approximée par 3 cubes imbriqués)
+  var leafSizes=[[2.0,1.2,2.0],[1.6,1.6,1.6],[1.0,1.2,1.0]];
+  var leafOffsets=[0,0.8,1.8];
+  for(var li=0;li<3;li++){
+    var lm=new THREE.Mesh(
+      new THREE.BoxGeometry(leafSizes[li][0],leafSizes[li][1],leafSizes[li][2]),
+      new THREE.MeshBasicMaterial({map:leafTex||null,color:leafTex?0xffffff:0x228B22})
+    );
+    lm.position.set(0,treeHeight+leafOffsets[li],0);
+    group.add(lm);
+  }
+
+  // Positionner à la base du tronc
+  group.position.set(wx+0.5, wy, wz+0.5);
+
+  // Direction de chute : aléatoire si non spécifiée, penche vers le joueur
+  var fd=fallDir||Math.random()*Math.PI*2;
+  scene.add(group);
+
+  var ft={
+    mesh:group,
+    wx:wx,wy:wy,wz:wz,
+    height:treeHeight,
+    fallDir:fd,          // angle de chute (yaw)
+    tiltAngle:0,         // angle actuel d'inclinaison
+    tiltSpeed:0.4,       // rad/s (accélère)
+    tiltAccel:1.8,       // accélération
+    done:false,
+    logDropped:false,
+    timer:0
+  };
+  _fallingTrees.push(ft);
+  if(typeof fbSpawnParticles==='function')fbSpawnParticles(wx+0.5,wy+treeHeight,wz+0.5,'leaf',10,{float:true,spread:3,up:0.5});
+  if(typeof fbShake==='function')fbShake(2.4);
+  return ft;
+}
+
+function updateFallingTrees(dt){
+  for(var i=_fallingTrees.length-1;i>=0;i--){
+    var ft=_fallingTrees[i];
+    if(ft.done){scene.remove(ft.mesh);_fallingTrees.splice(i,1);continue;}
+
+    ft.timer+=dt;
+
+    // Accélération de la chute (gravité)
+    ft.tiltSpeed=Math.min(ft.tiltSpeed+ft.tiltAccel*dt,4.0);
+    ft.tiltAngle+=ft.tiltSpeed*dt;
+
+    // Rotation autour de la base dans la direction de chute
+    // On pivote le groupe autour de son point de base (position.y=wy)
+    ft.mesh.rotation.z= Math.cos(ft.fallDir)*ft.tiltAngle;
+    ft.mesh.rotation.x=-Math.sin(ft.fallDir)*ft.tiltAngle;
+
+    // Touche le sol (90 degrés) → drop les bûches
+    if(ft.tiltAngle>=Math.PI*0.5){
+      ft.tiltAngle=Math.PI*0.5;
+      ft.mesh.rotation.z=Math.cos(ft.fallDir)*(Math.PI*0.5);
+      ft.mesh.rotation.x=-Math.sin(ft.fallDir)*(Math.PI*0.5);
+
+      if(!ft.logDropped){
+        ft.logDropped=true;if(typeof playSoundTreeFall==='function')playSoundTreeFall();
+        if(typeof fbShake==='function'){fbShake(4.5);fbVibrate(30);fbSpawnParticles(ft.wx+0.5,ft.wy+0.4,ft.wz+0.5,'wood',14,{big:true,spread:5,up:1});fbSpawnParticles(ft.wx+0.5,ft.wy+ft.height*0.5,ft.wz+0.5,'leaf',12,{float:true,spread:4});}
+        var logQty=ft.height;
+        var fx=Math.cos(ft.fallDir),fz=Math.sin(ft.fallDir);
+        for(var li=0;li<logQty;li++){
+          var lx=ft.wx+0.5+fx*(0.6+li*0.55), lz=ft.wz+0.5+fz*(0.6+li*0.55);
+          if(typeof spawnWorldDrop==='function')spawnWorldDrop(B_WOOD,1,lx,ft.wy+0.8,lz);
+          else giveItem(B_WOOD,1);
+        }
+        if(Math.random()<0.6){if(typeof spawnWorldDrop==='function')spawnWorldDrop(ITEM_RESIN,1,ft.wx+0.5,ft.wy+1.2,ft.wz+0.5);else giveItem(ITEM_RESIN,1);}
+        if(Math.random()<0.35){if(typeof spawnWorldDrop==='function')spawnWorldDrop(ITEM_TREE_SEED,1,ft.wx+0.7,ft.wy+1.0,ft.wz+0.4);else giveItem(ITEM_TREE_SEED,1);}
+        showPopup('🌲 BOUM!',new THREE.Vector3(ft.wx+0.5,ft.wy+1,ft.wz+0.5));
+      }
+      // Disparaît 1.2s après l'impact
+      if(ft.timer>2.0)ft.done=true;
+    }
+  }
+}
+
+function onBlockBreak(blockType,wx,wy,wz){
+  delete _blockDir[wx+','+wy+','+wz];
+  if((blockType===B_WALL||blockType===B_FLOOR||blockType===B_ROOF||blockType===B_WALL_NARROW||blockType===B_STAIRS)&&_clearingBuild)return;
+  if(blockType===B_WALL||blockType===B_FLOOR||blockType===B_ROOF||blockType===B_WALL_NARROW||blockType===B_STAIRS){
+    if(typeof ensureBuildMeta==='function')ensureBuildMeta(wx,wy,wz,blockType);
+    var rk=_buildRoot[wx+','+wy+','+wz]||(wx+','+wy+','+wz);
+    var cells=(_buildCells[rk]&&_buildCells[rk].length)?_buildCells[rk].slice():[{x:wx,y:wy,z:wz}];
+    function _pushCell(x,y,z){
+      if(getBlock(x,y,z)!==blockType)return;
+      for(var i=0;i<cells.length;i++)if(cells[i].x===x&&cells[i].y===y&&cells[i].z===z)return;
+      cells.push({x:x,y:y,z:z});
+    }
+    if(blockType===B_WALL_NARROW){
+      _pushCell(wx,wy+1,wz);_pushCell(wx,wy-1,wz);
+    } else if(blockType===B_WALL){
+      var x0=wx,y0=wy,z0=wz;
+      if(getBlock(wx-1,wy,wz)===blockType)x0=wx-1;
+      if(getBlock(wx,wy-1,wz)===blockType)y0=wy-1;
+      if(getBlock(wx,wy,wz-1)===blockType)z0=wz-1;
+      for(var dx=0;dx<2;dx++)for(var dy=0;dy<2;dy++)for(var dz=0;dz<2;dz++)_pushCell(x0+dx,y0+dy,z0+dz);
+    } else if(blockType===B_FLOOR||blockType===B_ROOF){
+      var fx=wx,fz=wz;
+      if(getBlock(wx-1,wy,wz)===blockType)fx=wx-1;
+      if(getBlock(wx,wy,wz-1)===blockType)fz=wz-1;
+      for(var dx2=0;dx2<2;dx2++)for(var dz2=0;dz2<2;dz2++)_pushCell(fx+dx2,wy,fz+dz2);
+    }
+    _clearingBuild=true;
+    for(var bi=0;bi<cells.length;bi++){
+      var c=cells[bi];
+      delete _buildDir[c.x+','+c.y+','+c.z];delete _buildRoot[c.x+','+c.y+','+c.z];
+      if(c.x===wx&&c.y===wy&&c.z===wz)continue;
+      if(getBlock(c.x,c.y,c.z)===blockType)setBlock(c.x,c.y,c.z,B_AIR);
+    }
+    delete _buildDir[wx+','+wy+','+wz];delete _buildRoot[wx+','+wy+','+wz];delete _buildCells[rk];delete _buildWin[rk];
+    _clearingBuild=false;
+    var bcx=Math.floor(wx/CHUNK_SIZE),bcz=Math.floor(wz/CHUNK_SIZE);
+    rebuildC(bcx,bcz);
+    rebuildC(bcx-1,bcz);rebuildC(bcx+1,bcz);rebuildC(bcx,bcz-1);rebuildC(bcx,bcz+1);
+  }
+  if(blockType===B_DOOR_TOP){
+    if(getBlock(wx,wy-1,wz)===B_DOOR)setBlock(wx,wy-1,wz,B_AIR);
+    return;
+  }
+  if(blockType===B_FENCE){
+    var fcx=Math.floor(wx/CHUNK_SIZE),fcz=Math.floor(wz/CHUNK_SIZE);
+    setTimeout(function(){rebuildC(fcx-1,fcz);rebuildC(fcx+1,fcz);rebuildC(fcx,fcz-1);rebuildC(fcx,fcz+1);},0);
+  }
+  if(blockType===B_DOOR){
+    delete _doorState[doorKey(wx,wy,wz)];
+    if(getBlock(wx,wy+1,wz)===B_DOOR_TOP){
+      var cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE),data=chunks.get(ckey(cx,cz));
+      if(data){var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;data[lx+CHUNK_SIZE*((wy+1)+CHUNK_HEIGHT*lz)]=B_AIR;trackBlockChange(wx,wy+1,wz,B_AIR);}
+    }
+  }
+  var pos=new THREE.Vector3(wx+0.5,wy+1.5,wz+0.5);
+  // Mapping bloc → item récupérable (pour les blocs craftés/posés)
+  var BLOCK_TO_ITEM={};
+  BLOCK_TO_ITEM[B_CAMPFIRE]=ITEM_CAMPFIRE;
+  BLOCK_TO_ITEM[B_CHEST]=ITEM_CHEST;
+  BLOCK_TO_ITEM[B_GRILL]=ITEM_GRILL;
+  BLOCK_TO_ITEM[B_TENT]=ITEM_TENT;
+  BLOCK_TO_ITEM[B_BED]=ITEM_BED;
+  BLOCK_TO_ITEM[B_TORCH]=ITEM_TORCH;
+  BLOCK_TO_ITEM[B_FENCE]=ITEM_FENCE;
+  BLOCK_TO_ITEM[B_DOOR]=ITEM_DOOR;
+  BLOCK_TO_ITEM[B_STAIRS]=ITEM_STAIRS;
+  BLOCK_TO_ITEM[B_WALL]=ITEM_WALL;BLOCK_TO_ITEM[B_FLOOR]=ITEM_FLOOR;BLOCK_TO_ITEM[B_ROOF]=ITEM_ROOF;BLOCK_TO_ITEM[B_WALL_NARROW]=ITEM_WALL_DOOR;
+  BLOCK_TO_ITEM[B_WATER_COLLECTOR]=ITEM_WATER_COLLECTOR;
+  BLOCK_TO_ITEM[B_WATER_COLLECTOR_FULL]=ITEM_WATER_COLLECTOR;
+
+  var dropId=BLOCK_TO_ITEM[blockType]||blockType;
+
+  if(blockType===B_WOOD){}// wood handled below
+  else if(!NO_SELF_DROP[blockType]){if(typeof spawnWorldDrop==='function')spawnWorldDrop(dropId,1,wx+0.5,wy+0.6,wz+0.5);else{giveItem(dropId,1);showPopup('+1 '+BNAMES[dropId],pos);}}
+  var drops=BLOCK_DROPS[blockType];if(drops)for(var i=0;i<drops.length;i++){var d=drops[i];if(Math.random()<(d.chance||1)){if(typeof spawnWorldDrop==='function')spawnWorldDrop(d.id,d.qty,wx+0.35+Math.random()*0.3,wy+0.7,wz+0.35+Math.random()*0.3);else{giveItem(d.id,d.qty);showPopup('+'+d.qty+' '+BNAMES[d.id],pos);}}}
+  // Programmer la repousse des plantes sauvages
+  if(blockType===B_BERRY_BUSH||blockType===B_BERRY_EMPTY||blockType===B_MUSHROOM_BLOCK||blockType===B_HERB_BLOCK||blockType===B_NETTLES){
+    schedulePlantRegrowth(wx,wy,wz,blockType===B_BERRY_EMPTY?B_BERRY_BUSH:blockType);
+  }
+  if(blockType===B_WOOD){
+    // Vérifier si c'est la base du tronc (bloc sol en dessous)
+    var belowBlock=getBlock(wx,wy-1,wz);
+    var isBase=belowBlock===B_GRASS||belowBlock===B_DIRT||belowBlock===B_SAND||belowBlock===B_GRAVEL;
+
+    if(isBase){
+      // Compter la hauteur du tronc
+      var treeH=0,above=wy;
+      while(above<CHUNK_HEIGHT&&getBlock(wx,above,wz)===B_WOOD){treeH++;above++;}
+      var topY=wy+treeH-1;
+
+      // Direction de chute : s'éloigne du joueur
+      var fallDx=wx-player.pos.x,fallDz=wz-player.pos.z;
+      var fallDir=Math.atan2(fallDx,fallDz)+(Math.random()-0.5)*0.6;
+
+      // Supprimer les blocs du monde (tronc + feuilles) immédiatement
+      var above2=wy;
+      while(above2<CHUNK_HEIGHT&&getBlock(wx,above2,wz)===B_WOOD){
+        var cxW=Math.floor(wx/CHUNK_SIZE),czW=Math.floor(wz/CHUNK_SIZE),dataW=chunks.get(ckey(cxW,czW));
+        if(dataW){var lxW=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lzW=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;dataW[lxW+CHUNK_SIZE*(above2+CHUNK_HEIGHT*lzW)]=B_AIR;}
+        above2++;
+      }
+      // Feuilles BFS silencieux
+      var visitedF=new Set(),queueF=[],key6F=function(x,y,z){return x+','+y+','+z;};
+      for(var fddx=-1;fddx<=1;fddx++)for(var fddy=-1;fddy<=2;fddy++)for(var fddz=-1;fddz<=1;fddz++){var fsx=wx+fddx,fsy=topY+fddy,fsz=wz+fddz,fsk=key6F(fsx,fsy,fsz);if(!visitedF.has(fsk)&&getBlock(fsx,fsy,fsz)===B_LEAF){visitedF.add(fsk);queueF.push([fsx,fsy,fsz]);}}
+      var fLeafCount=0;
+      while(queueF.length>0&&fLeafCount<200){
+        var fcur=queueF.shift(),flx=fcur[0],fly=fcur[1],flz=fcur[2];
+        var fcx=Math.floor(flx/CHUNK_SIZE),fcz=Math.floor(flz/CHUNK_SIZE),fdata=chunks.get(ckey(fcx,fcz));
+        if(fdata){var fllx=((flx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,fllz=((flz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;fdata[fllx+CHUNK_SIZE*(fly+CHUNK_HEIGHT*fllz)]=B_AIR;}
+        fLeafCount++;
+        var fnbrs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+        for(var fni=0;fni<6;fni++){var fnx=flx+fnbrs[fni][0],fny=fly+fnbrs[fni][1],fnz=flz+fnbrs[fni][2],fnk=key6F(fnx,fny,fnz);if(!visitedF.has(fnk)&&getBlock(fnx,fny,fnz)===B_LEAF){visitedF.add(fnk);queueF.push([fnx,fny,fnz]);}}
+      }
+      var rebuiltKeysF=new Set();visitedF.forEach(function(k){var parts=k.split(','),rcx=Math.floor(parseInt(parts[0])/CHUNK_SIZE),rcz=Math.floor(parseInt(parts[2])/CHUNK_SIZE),rk=ckey(rcx,rcz);if(!rebuiltKeysF.has(rk)){rebuiltKeysF.add(rk);rebuildC(rcx,rcz);}});
+      rebuildC(Math.floor(wx/CHUNK_SIZE),Math.floor(wz/CHUNK_SIZE));
+
+      // Souche
+      setBlock(wx,wy,wz,B_STUMP);
+      _ecoWoodCut++;
+      scheduleTreeRegrowth(wx,wz);
+
+      // Lancer l'entité arbre qui tombe (PAS de drop direct ici → géré dans updateFallingTrees)
+      spawnFallingTree(wx,wy+1,wz,treeH-1,fallDir);
+      showPopup('🌲 CRACK!',new THREE.Vector3(wx+0.5,wy+treeH*0.5,wz+0.5));if(typeof playSoundTreeCrack==='function')playSoundTreeCrack();
+
+    } else {
+      // Bloc de bois à mi-tronc (pas la base) : drop normal
+      if(typeof spawnWorldDrop==='function')spawnWorldDrop(B_WOOD,1,wx+0.5,wy+0.6,wz+0.5);
+      else{giveItem(B_WOOD,1);showPopup('+1 '+BNAMES[B_WOOD],pos);}
+      scheduleTreeRegrowth(wx,wz);
+    }
+    return; // éviter le drop standard du début de onBlockBreak
+  }
+}
+
+function setBlock(wx,wy,wz,type){
+  if(wy<0||wy>=CHUNK_HEIGHT)return;
+  trackBlockChange(wx,wy,wz,type);var cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE),data=chunks.get(ckey(cx,cz));if(!data)return;
+  var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+  var oldBlock=data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)];
+  if(type===B_AIR&&oldBlock!==B_AIR&&gameStarted)onBlockBreak(oldBlock,wx,wy,wz);
+  data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;
+  rebuildC(cx,cz);if(lx===0)rebuildC(cx-1,cz);if(lx===CHUNK_SIZE-1)rebuildC(cx+1,cz);if(lz===0)rebuildC(cx,cz-1);if(lz===CHUNK_SIZE-1)rebuildC(cx,cz+1);
+  if(type===B_AIR&&gameStarted)scheduleWaterFlow(wx,wy,wz);
+  if(!_collectors)_collectors={};
+  var ck=wx+','+wy+','+wz;
+  if(type===B_WATER_COLLECTOR||type===B_WATER_COLLECTOR_FULL){
+    if(!_collectors[ck])_collectors[ck]={acc:0};
+  } else {
+    delete _collectors[ck];
+  }
+}
+
+var waterQueue=[],waterVisited=new Set(),waterFlowInterval=null;
+function wkey(x,y,z){return x+':'+y+':'+z;}
+function scheduleWaterFlow(wx,wy,wz){
+  var neighbors=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for(var ni=0;ni<neighbors.length;ni++){var nx2=wx+neighbors[ni][0],ny2=wy+neighbors[ni][1],nz2=wz+neighbors[ni][2];if(getBlock(nx2,ny2,nz2)===B_WATER){var k=wkey(wx,wy,wz);if(!waterVisited.has(k)){waterVisited.add(k);waterQueue.push([wx,wy,wz,0]);}if(!waterFlowInterval)waterFlowInterval=setInterval(tickWaterFlow,120);break;}}
+}
+function tickWaterFlow(){
+  if(waterQueue.length===0){clearInterval(waterFlowInterval);waterFlowInterval=null;waterVisited.clear();return;}
+  var batch=Math.min(4,waterQueue.length);
+  for(var bi=0;bi<batch;bi++){
+    var item=waterQueue.shift(),wx=item[0],wy=item[1],wz=item[2],depth=item[3];if(depth>6)continue;if(getBlock(wx,wy,wz)!==B_AIR)continue;
+    var hasSource=false,nb2=[[1,0,0],[-1,0,0],[0,1,0],[0,0,1],[0,0,-1]];for(var ni2=0;ni2<nb2.length;ni2++)if(getBlock(wx+nb2[ni2][0],wy+nb2[ni2][1],wz+nb2[ni2][2])===B_WATER){hasSource=true;break;}
+    if(!hasSource)continue;
+    var cx2=Math.floor(wx/CHUNK_SIZE),cz2=Math.floor(wz/CHUNK_SIZE),data2=chunks.get(ckey(cx2,cz2));if(!data2)continue;
+    var llx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,llz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;data2[llx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*llz)]=B_WATER;
+    rebuildC(cx2,cz2);if(llx===0)rebuildC(cx2-1,cz2);if(llx===CHUNK_SIZE-1)rebuildC(cx2+1,cz2);if(llz===0)rebuildC(cx2,cz2-1);if(llz===CHUNK_SIZE-1)rebuildC(cx2,cz2+1);
+    var spread=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];for(var si=0;si<spread.length;si++){var sx=wx+spread[si][0],sy=wy+spread[si][1],sz=wz+spread[si][2];if(sy<0||sy>=CHUNK_HEIGHT)continue;var sk=wkey(sx,sy,sz);if(!waterVisited.has(sk)&&getBlock(sx,sy,sz)===B_AIR){waterVisited.add(sk);waterQueue.push([sx,sy,sz,spread[si][1]===-1?depth:depth+1]);}}
+  }
+}
+function rebuildC(cx,cz){var key=ckey(cx,cz),old=chunkMeshes.get(key);if(old)scene.remove(old);chunkMeshes.delete(key);buildMesh(cx,cz);}
+
+function isTransp(b){return b===B_AIR||b===B_WATER||b===B_LEAF||b===B_BERRY_BUSH||b===B_BERRY_EMPTY||b===B_MUSHROOM_BLOCK||b===B_HERB_BLOCK||b===B_NETTLES||b===B_SAPLING||b===B_FENCE||b===B_DOOR||b===B_DOOR_TOP||b===B_CHEST||b===B_GRILL||b===B_TENT||b===B_WATER_COLLECTOR||b===B_WATER_COLLECTOR_FULL||b===B_STAIRS||b===B_BED||b===B_CAMPFIRE||b===B_TORCH||b===B_WALL||b===B_FLOOR||b===B_ROOF||b===B_WALL_NARROW;}
+
+function buildMesh(cx,cz){
+  var key=ckey(cx,cz);if(chunkMeshes.has(key))return;
+  var data=genChunk(cx,cz),CS=CHUNK_SIZE,CH=CHUNK_HEIGHT,ox=cx*CS,oz=cz*CS;
+  var maxY=0;for(var lx2=0;lx2<CS;lx2++)for(var y2=0;y2<CH;y2++)for(var lz2=0;lz2<CS;lz2++)if(data[lx2+CS*(y2+CH*lz2)]&&y2>maxY)maxY=y2;maxY=Math.min(maxY+2,CH);
+  function getD(lx,ly,lz){if(lx<0||lx>=CS||lz<0||lz>=CS||ly<0||ly>=CH)return B_AIR;return data[lx+CS*(ly+CH*lz)];}
+  function getW(lx,ly,lz){if(ly<0)return B_STONE;if(ly>=CH)return B_AIR;if(lx>=0&&lx<CS&&lz>=0&&lz<CS)return data[lx+CS*(ly+CH*lz)];return getBlock(ox+lx,ly,oz+lz);}
+  var bkts={};function bkt(id,face){var k=id+'_'+face;if(!bkts[k])bkts[k]={id:id,face:face,pos:[],uv:[],br:[],idx:[],cnt:0};return bkts[k];}
+  var wP=[],wU=[],wB=[],wI=[],wC=0;
+
+  // Y faces
+  for(var y=0;y<maxY;y++)for(var faceDir=0;faceDir<2;faceDir++){
+    var ny2=faceDir===0?y+1:y-1,faceName=faceDir===0?'top':'bot',br=faceDir===0?1.0:0.45;
+    var visited=new Uint8Array(CS*CS);
+    for(var lx=0;lx<CS;lx++)for(var lz=0;lz<CS;lz++){
+      var idx2=lx+CS*lz;if(visited[idx2])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
+      if(!isTransp(getW(lx,ny2,lz))){visited[idx2]=1;continue;}
+      var w=1,h=1;
+      while(lz+w<CS&&getD(lx,y,lz+w)===bid&&isTransp(getW(lx,ny2,lz+w))&&!visited[lx+CS*(lz+w)])w++;
+      outer:for(;lx+h<CS;h++){for(var ww=0;ww<w;ww++){if(getD(lx+h,y,lz+ww)!==bid||!isTransp(getW(lx+h,ny2,lz+ww))||visited[(lx+h)+CS*(lz+ww)])break outer;}}
+      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited[(lx+hh)+CS*(lz+ww2)]=1;
+      var b=bkt(bid,faceName),q=b.cnt,wx2=ox+lx,wy2=y+(faceDir===0?1:0),wz2=oz+lz;
+      if(faceDir===0)b.pos.push(wx2,wy2,wz2+w,wx2+h,wy2,wz2+w,wx2+h,wy2,wz2,wx2,wy2,wz2);else b.pos.push(wx2,wy2,wz2,wx2+h,wy2,wz2,wx2+h,wy2,wz2+w,wx2,wy2,wz2+w);
+      b.uv.push(0,w,h,w,h,0,0,0);for(var vi=0;vi<4;vi++)b.br.push(br);b.idx.push(q,q+1,q+2,q,q+2,q+3);b.cnt+=4;
+    }
+  }
+  // X faces
+  for(var lx=0;lx<CS;lx++)for(var faceDir=0;faceDir<2;faceDir++){
+    var nx=faceDir===0?lx+1:lx-1;var visited2=new Uint8Array(CS*maxY);
+    for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
+      var idx3=y*CS+lz;if(visited2[idx3])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
+      if(!isTransp(getW(nx,y,lz))){visited2[idx3]=1;continue;}
+      var w=1,h=1;
+      while(lz+w<CS&&getD(lx,y,lz+w)===bid&&isTransp(getW(nx,y,lz+w))&&!visited2[y*CS+(lz+w)])w++;
+      outer2:for(;y+h<maxY;h++){for(var ww=0;ww<w;ww++){if(getD(lx,y+h,lz+ww)!==bid||!isTransp(getW(nx,y+h,lz+ww))||visited2[(y+h)*CS+(lz+ww)])break outer2;}}
+      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited2[(y+hh)*CS+(lz+ww2)]=1;
+      var b2=bkt(bid,'side'),q2=b2.cnt,wx3=ox+lx+(faceDir===0?1:0),wy3=y,wz3=oz+lz;
+      if(faceDir===0)b2.pos.push(wx3,wy3,wz3,wx3,wy3+h,wz3,wx3,wy3+h,wz3+w,wx3,wy3,wz3+w);else b2.pos.push(wx3,wy3,wz3+w,wx3,wy3+h,wz3+w,wx3,wy3+h,wz3,wx3,wy3,wz3);
+      b2.uv.push(0,0,0,h,w,h,w,0);for(var vi=0;vi<4;vi++)b2.br.push(0.72);b2.idx.push(q2,q2+1,q2+2,q2,q2+2,q2+3);b2.cnt+=4;
+    }
+  }
+  // Z faces
+  for(var lz=0;lz<CS;lz++)for(var faceDir=0;faceDir<2;faceDir++){
+    var nz=faceDir===0?lz+1:lz-1;var visited3=new Uint8Array(CS*maxY);
+    for(var y=0;y<maxY;y++)for(var lx=0;lx<CS;lx++){
+      var idx4=y*CS+lx;if(visited3[idx4])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
+      if(!isTransp(getW(lx,y,nz))){visited3[idx4]=1;continue;}
+      var w=1,h=1;
+      while(lx+w<CS&&getD(lx+w,y,lz)===bid&&isTransp(getW(lx+w,y,nz))&&!visited3[y*CS+(lx+w)])w++;
+      outer3:for(;y+h<maxY;h++){for(var ww=0;ww<w;ww++){if(getD(lx+ww,y+h,lz)!==bid||!isTransp(getW(lx+ww,y+h,nz))||visited3[(y+h)*CS+(lx+ww)])break outer3;}}
+      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited3[(y+hh)*CS+(lx+ww2)]=1;
+      var b3=bkt(bid,'side'),q3=b3.cnt,wx4=ox+lx,wy4=y,wz4=oz+lz+(faceDir===0?1:0);
+      if(faceDir===0)b3.pos.push(wx4+w,wy4,wz4,wx4+w,wy4+h,wz4,wx4,wy4+h,wz4,wx4,wy4,wz4);else b3.pos.push(wx4,wy4,wz4,wx4,wy4+h,wz4,wx4+w,wy4+h,wz4,wx4+w,wy4,wz4);
+      b3.uv.push(0,0,0,h,w,h,w,0);for(var vi=0;vi<4;vi++)b3.br.push(0.72);b3.idx.push(q3,q3+1,q3+2,q3,q3+2,q3+3);b3.cnt+=4;
+    }
+  }
+  // Feuilles
+  for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
+    if(getD(lx,y,lz)!==B_LEAF)continue;var wx5=ox+lx,wz5=oz+lz;
+    var LD=[{dx:0,dy:1,dz:0,c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]],br:1.0},{dx:0,dy:-1,dz:0,c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],br:0.45},{dx:1,dy:0,dz:0,c:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]],br:0.72},{dx:-1,dy:0,dz:0,c:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]],br:0.72},{dx:0,dy:0,dz:1,c:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]],br:0.72},{dx:0,dy:0,dz:-1,c:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]],br:0.72}];
+    for(var di=0;di<6;di++){var ld=LD[di];if(!isTransp(getW(lx+ld.dx,y+ld.dy,lz+ld.dz)))continue;var bl=bkt(B_LEAF,'side'),ql=bl.cnt;for(var vi=0;vi<4;vi++){var vc=ld.c[vi];bl.pos.push(wx5+vc[0],y+vc[1],wz5+vc[2]);bl.uv.push(vi===0||vi===3?0:1,vi<2?1:0);bl.br.push(ld.br);}bl.idx.push(ql,ql+1,ql+2,ql,ql+2,ql+3);bl.cnt+=4;}
+  }
+
+  // Plantes (buisson de baies + champignon) — billboard en croix
+  for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
+    var bid=getD(lx,y,lz);
+    if(bid!==B_BERRY_BUSH&&bid!==B_BERRY_EMPTY&&bid!==B_HERB_BLOCK&&bid!==B_NETTLES&&bid!==B_SAPLING)continue;
+    var wpx=ox+lx,wpz=oz+lz;
+    // Hauteur selon le type : buisson = 0.8 bloc, champignon = 0.7 bloc
+    var ph=(bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY)?1.0:bid===B_NETTLES?0.9:bid===B_HERB_BLOCK?0.55:0.7;
+    // 2 quads croisés = forme X vue de dessus (comme les herbes de Minecraft)
+    var crosses=[
+      // quad A : diagonale /
+      {x0:0,z0:0,x1:1,z1:1},{x0:0,z0:1,x1:1,z1:0}
+    ];
+    for(var ci=0;ci<2;ci++){
+      var cr=crosses[ci];
+      var bp=bkt(bid,'side');var qp=bp.cnt;
+      // 4 sommets : bas-gauche, bas-droite, haut-droite, haut-gauche
+      bp.pos.push(
+        wpx+cr.x0, y,    wpz+cr.z0,
+        wpx+cr.x1, y,    wpz+cr.z1,
+        wpx+cr.x1, y+ph, wpz+cr.z1,
+        wpx+cr.x0, y+ph, wpz+cr.z0
+      );
+      bp.uv.push(0,1, 1,1, 1,0, 0,0);
+      for(var vi=0;vi<4;vi++)bp.br.push(1.0);
+      bp.idx.push(qp,qp+1,qp+2, qp,qp+2,qp+3);
+      // Face arrière (double-face)
+      bp.idx.push(qp+2,qp+1,qp, qp+3,qp+2,qp);
+      bp.cnt+=4;
+    }
+  }
+  // Eau
+  var WATER_TOP=0.875;
+  function waterNb(lx,ly,lz){
+    if(ly<0)return B_STONE;if(ly>=CH)return B_AIR;
+    if(lx>=0&&lx<CS&&lz>=0&&lz<CS)return data[lx+CS*(ly+CH*lz)];
+    var ncx=Math.floor((ox+lx)/CS),ncz=Math.floor((oz+lz)/CS);
+    if(!chunks.get(ckey(ncx,ncz)))return B_WATER;
+    return getBlock(ox+lx,ly,oz+lz);
+  }
+  for(var y=0;y<maxY;y++){
+    var wvis=new Uint8Array(CS*CS);
+    for(var lz=0;lz<CS;lz++)for(var lx=0;lx<CS;lx++){
+      if(wvis[lx+lz*CS])continue;
+      if(getD(lx,y,lz)!==B_WATER)continue;
+      if(waterNb(lx,y+1,lz)===B_WATER)continue;
+      var ww=1;
+      while(lx+ww<CS&&!wvis[lx+ww+lz*CS]&&getD(lx+ww,y,lz)===B_WATER&&waterNb(lx+ww,y+1,lz)!==B_WATER)ww++;
+      var wd=1,wok=true;
+      while(lz+wd<CS&&wok){
+        for(var tx=0;tx<ww;tx++){
+          if(wvis[lx+tx+(lz+wd)*CS]||getD(lx+tx,y,lz+wd)!==B_WATER||waterNb(lx+tx,y+1,lz+wd)===B_WATER){wok=false;break;}
+        }
+        if(wok)wd++;
+      }
+      for(var dz=0;dz<wd;dz++)for(var dx=0;dx<ww;dx++)wvis[lx+dx+(lz+dz)*CS]=1;
+      var x0=ox+lx,z0=oz+lz,x1=x0+ww,z1=z0+wd,ty=y+WATER_TOP,wq=wC;
+      wP.push(x0,ty,z1, x1,ty,z1, x1,ty,z0, x0,ty,z0);
+      wU.push(x0,z1, x1,z1, x1,z0, x0,z0);
+      for(var wb=0;wb<4;wb++)wB.push(1.0);
+      wI.push(wq,wq+1,wq+2, wq,wq+2,wq+3);
+      wI.push(wq,wq+3,wq+2, wq,wq+2,wq+1);
+      wC+=4;
+    }
+  }
+  var WLD=[{dx:0,dz:1,bx:[0,1,1,0],bz:[1,1,1,1]},{dx:0,dz:-1,bx:[1,0,0,1],bz:[0,0,0,0]},{dx:1,dz:0,bx:[1,1,1,1],bz:[1,0,0,1]},{dx:-1,dz:0,bx:[0,0,0,0],bz:[0,1,1,0]}];
+  for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
+    if(getD(lx,y,lz)!==B_WATER)continue;
+    var wx6=ox+lx,wz6=oz+lz,topY=(waterNb(lx,y+1,lz)===B_WATER)?y+1.0:y+WATER_TOP;
+    for(var wi=0;wi<WLD.length;wi++){
+      var wd=WLD[wi];
+      if(waterNb(lx+wd.dx,y,lz+wd.dz)!==B_AIR)continue;
+      var nab=waterNb(lx+wd.dx,y+1,lz+wd.dz)===B_WATER,tF=nab?y+1.0:y+WATER_TOP,wq3=wC;
+      wP.push(wx6+wd.bx[0],y,wz6+wd.bz[0], wx6+wd.bx[1],y,wz6+wd.bz[1], wx6+wd.bx[2],tF,wz6+wd.bz[2], wx6+wd.bx[3],topY,wz6+wd.bz[3]);
+      wU.push(0,1, 1,1, 1,0, 0,0);
+      for(var wb3=0;wb3<4;wb3++)wB.push(0.85);
+      wI.push(wq3,wq3+1,wq3+2, wq3,wq3+2,wq3+3);
+      wI.push(wq3,wq3+3,wq3+2, wq3,wq3+2,wq3+1);
+      wC+=4;
+    }
+  }
+  var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
+  for(var bk in bkts){var b=bkts[bk];if(!b.cnt)continue;var geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));geo.setAttribute('brightness',new THREE.Float32BufferAttribute(b.br,1));geo.index=new Uint16Array(b.idx);var tex=TEX[b.id]?TEX[b.id][b.face]:null;group.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})));}
+  if(wC>0){var wgeo=new THREE.BufferGeometry();wgeo.setAttribute('position',new THREE.Float32BufferAttribute(wP,3));wgeo.setAttribute('uv',new THREE.Float32BufferAttribute(wU,2));wgeo.setAttribute('brightness',new THREE.Float32BufferAttribute(wB,1));wgeo.index=new Uint16Array(wI);group.add(new THREE.Mesh(wgeo,new THREE.MeshBasicMaterial({map:TEX[B_WATER]?TEX[B_WATER].top:null,transparent:true,opacity:0.88})));}
+    var bark=new THREE.MeshBasicMaterial({color:0x6b4a26});
+  var barkD=new THREE.MeshBasicMaterial({color:0x4a3014});
+  var barkL=new THREE.MeshBasicMaterial({color:0x8a6234});
+  var ropeM=new THREE.MeshBasicMaterial({color:0xc2a070});
+  var leafM=new THREE.MeshBasicMaterial({color:0x4a6a28});
+  var stoneM=new THREE.MeshBasicMaterial({color:0x7a7870});
+  var fireM=new THREE.MeshBasicMaterial({color:0xff6418});
+  var fireL=new THREE.MeshBasicMaterial({color:0xffe060});
+  var clothM=new THREE.MeshBasicMaterial({color:0x8a6a40});
+  function wbox(mat,sx,sy,sz,px,py,pz){
+    var m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
+    m.position.set(px,py,pz);return m;
+  }
+  function wallAlongXAt(x,y,z){
+    if(!isWallB(getBlock(x,y,z))){
+      if(isWallB(getBlock(x,y-1,z)))y=y-1;
+      else if(isWallB(getBlock(x,y+1,z)))y=y+1;
+      else return null;
+    }
+    var k=x+','+y+','+z, rk=_buildRoot[k]||k, d=_buildDir[rk];
+    if(d===undefined)d=_buildDir[k];
+    if(d!==undefined)return d===0||d===2;
+    if(isWallB(getBlock(x+1,y,z))||isWallB(getBlock(x-1,y,z)))return true;
+    if(isWallB(getBlock(x,y,z+1))||isWallB(getBlock(x,y,z-1)))return false;
+    return null;
+  }
+  function joinWallCorners(grp, alongX, wwx, wy, wwz, span){return;
+    var gx=alongX?wwx+span/2:wwx+0.5;
+    var gz=alongX?wwz+0.5:wwz+span/2;
+    var x0=wwx, z0=wwz, x1=alongX?wwx+span-1:wwx, z1=alongX?wwz:wwz+span-1;
+    var seen={};
+    function post(lx,lz){
+      var key=Math.round(lx*4)+','+Math.round(lz*4);
+      if(seen[key])return;seen[key]=1;
+      grp.add(wbox(barkD,0.18,2.0,0.18, lx, 1.0, lz));
+    }
+    for(var x=x0-1;x<=x1+1;x++){
+      for(var z=z0-1;z<=z1+1;z++){
+        if(x>=x0&&x<=x1&&z>=z0&&z<=z1)continue;
+        var nAlong=wallAlongXAt(x,wy,z);
+        if(nAlong===null||nAlong===alongX)continue;
+        if(alongX) post((x+0.5)-gx, 0);
+        else post(0, (z+0.5)-gz);
+      }
+    }
+  }
+  function addFlame(parent,x,y,z,kind){
+    var camp=kind==='camp';
+    var matO=new THREE.MeshBasicMaterial({color:0xff6418});
+    var matY=new THREE.MeshBasicMaterial({color:0xffe060});
+    var cs=camp?0.18:0.09, ch=camp?0.34:0.16, ts=camp?0.08:0.045, th=camp?0.24:0.11;
+    var core=wbox(matO,cs,ch,cs,x,y,z);
+    var tip=wbox(matY,ts,th,ts,x,y+(camp?0.16:0.1),z);
+    parent.add(core);parent.add(tip);
+    group.userData.flames.push({core:core,tip:tip,matO:matO,matY:matY,kind:kind,ph:Math.random()*6.28,cy:y,ty:y+(camp?0.16:0.1),cx:x,cz:z});
+  }
+  function stickRail(g,dx,dz,y,len){
+    var m=wbox(barkD, dx?len:0.07, 0.07, dz?len:0.07, dx*0.28, y, dz*0.28);
+    m.rotation.x=(dz?0.08:0); m.rotation.z=(dx?0.06:0);
+    g.add(m);
+    g.add(wbox(ropeM,0.05,0.05,0.05, dx*0.06, y, dz*0.06));
+  }
+  for(var flx=0;flx<CS;flx++)for(var fy=0;fy<maxY;fy++)for(var flz=0;flz<CS;flz++){
+    if(getD(flx,fy,flz)!==B_FENCE)continue;
+    var fg=new THREE.Group();
+    var post=wbox(bark,0.12,1.18,0.11,0.03,0.55,-0.02);
+    post.rotation.y=0.18;post.rotation.z=0.05;fg.add(post);
+    var nC=fenceConnects(getW(flx,fy,flz-1)),sC=fenceConnects(getW(flx,fy,flz+1));
+    var wC2=fenceConnects(getW(flx-1,fy,flz)),eC=fenceConnects(getW(flx+1,fy,flz));
+    if(nC){stickRail(fg,0,-1,0.42,0.5);stickRail(fg,0,-1,0.82,0.48);}
+    if(sC){stickRail(fg,0,1,0.4,0.5);stickRail(fg,0,1,0.84,0.46);}
+    if(wC2){stickRail(fg,-1,0,0.44,0.5);stickRail(fg,-1,0,0.8,0.48);}
+    if(eC){stickRail(fg,1,0,0.41,0.5);stickRail(fg,1,0,0.83,0.47);}
+    fg.position.set(ox+flx+0.5,fy,oz+flz+0.5);
+    group.add(fg);
+  }
+  for(var dlx=0;dlx<CS;dlx++)for(var dy=0;dy<maxY;dy++)for(var dlz=0;dlz<CS;dlz++){
+    if(getD(dlx,dy,dlz)!==B_DOOR)continue;
+    var dwx=ox+dlx,dwz=oz+dlz;
+    var st=_doorState[doorKey(dwx,dy,dwz)]||{dir:0,open:false};
+    var dir=st.dir||0,open=!!st.open;
+    var dg=new THREE.Group();
+    function addLogDoor(alongX){
+      for(var i=0;i<5;i++){
+        var o=-0.40+i*0.20, t=0.16+(i%2)*0.02, h=1.96-(i%3)*0.02;
+        if(alongX) dg.add(wbox(i%2?bark:barkD, t,h,0.16, o, h/2, 0));
+        else dg.add(wbox(i%2?bark:barkL, 0.16,h,t, 0, h/2, o));
+      }
+      if(alongX){
+        dg.add(wbox(ropeM,0.92,0.05,0.18,0,0.48,0));
+        dg.add(wbox(ropeM,0.92,0.05,0.18,0,1.38,0));
+        dg.add(wbox(barkL,0.08,0.22,0.08,0.36,1.0,0.1));
+      } else {
+        dg.add(wbox(ropeM,0.18,0.05,0.92,0,0.48,0));
+        dg.add(wbox(ropeM,0.18,0.05,0.92,0,1.38,0));
+        dg.add(wbox(barkL,0.08,0.22,0.08,0.1,1.0,0.36));
+      }
+    }
+    var alongClosed=(dir===0||dir===2);
+    addLogDoor(open?!alongClosed:alongClosed);
+    dg.position.set(dwx+0.5,dy,dwz+0.5);
+    group.add(dg);
+  }
+  var u16=1/16;
+  for(var slx=0;slx<CS;slx++)for(var sy=0;sy<maxY;sy++)for(var slz=0;slz<CS;slz++){
+    if(getD(slx,sy,slz)!==B_STAIRS)continue;
+    var swx=ox+slx,swz=oz+slz,sk=swx+','+sy+','+swz;
+    ensureBuildMeta(swx,sy,swz,B_STAIRS);
+    if(_buildRoot[sk]&&_buildRoot[sk]!==sk)continue;
+    var sdir=_buildDir[sk]||0;
+    var sg=new THREE.Group();
+    for(var si=0;si<5;si++){
+      var zz=si*0.48-0.06,yy=si*0.5+0.07;
+      sg.add(wbox(si%2?bark:barkD,0.92,0.12,0.46,0,yy,zz));
+    }
+    sg.add(wbox(ropeM,0.06,2.1,0.06,0.42,1.12,0.9));
+    sg.add(wbox(ropeM,0.06,2.1,0.06,-0.42,1.12,0.9));
+    sg.rotation.y=[0,-Math.PI/2,Math.PI,Math.PI/2][sdir];
+    sg.position.set(swx+0.5,sy,swz+0.5);
+    group.add(sg);
+  }
+  for(var blx=0;blx<CS;blx++)for(var by=0;by<maxY;by++)for(var blz=0;blz<CS;blz++){
+    if(getD(blx,by,blz)!==B_BED)continue;
+    var bg=new THREE.Group();
+    bg.add(wbox(barkD,0.08,0.22,0.08, 0.4,0.11, 0.4));
+    bg.add(wbox(barkD,0.08,0.22,0.08,-0.4,0.11, 0.4));
+    bg.add(wbox(barkD,0.08,0.22,0.08, 0.4,0.11,-0.4));
+    bg.add(wbox(barkD,0.08,0.22,0.08,-0.4,0.11,-0.4));
+    bg.add(wbox(bark,0.9,0.08,0.9,0,0.16,0));
+    bg.add(wbox(leafM,0.82,0.1,0.82,0,0.24,0));
+    bg.add(wbox(barkL,0.28,0.1,0.5,0,0.32,-0.22));
+    bg.add(wbox(ropeM,0.9,0.04,0.04,0,0.2,0.38));
+    bg.position.set(ox+blx+0.5,by,oz+blz+0.5);
+    bg.rotation.y=yawFromDir(blockDirAt(ox+blx,by,oz+blz));
+    group.add(bg);
+  }
+  for(var mlx=0;mlx<CS;mlx++)for(var my=0;my<maxY;my++)for(var mlz=0;mlz<CS;mlz++){
+    if(getD(mlx,my,mlz)!==B_CAMPFIRE)continue;
+    var mg=new THREE.Group();
+    var log1=wbox(barkD,0.7,0.12,0.14,0,0.08,0.12);log1.rotation.y=0.4;mg.add(log1);
+    var log2=wbox(bark,0.65,0.12,0.14,0.08,0.1,-0.1);log2.rotation.y=-0.7;mg.add(log2);
+    var log3=wbox(barkL,0.6,0.12,0.14,-0.1,0.14,0);log3.rotation.y=1.2;mg.add(log3);
+    mg.add(wbox(stoneM,0.16,0.1,0.14, 0.38,0.05, 0.22));
+    mg.add(wbox(stoneM,0.14,0.1,0.16,-0.36,0.05, 0.18));
+    mg.add(wbox(stoneM,0.15,0.1,0.14, 0.2,0.05,-0.36));
+    mg.add(wbox(stoneM,0.14,0.1,0.15,-0.22,0.05,-0.32));
+    addFlame(mg,0,0.28,0,'camp');
+    addFlame(mg,0.07,0.22,0.05,'camp');
+    addFlame(mg,-0.06,0.2,-0.04,'camp');
+    mg.position.set(ox+mlx+0.5,my,oz+mlz+0.5);
+    mg.rotation.y=yawFromDir(blockDirAt(ox+mlx,my,oz+mlz));
+    group.add(mg);
+  }
+  for(var xlx=0;xlx<CS;xlx++)for(var xy=0;xy<maxY;xy++)for(var xlz=0;xlz<CS;xlz++){
+    if(getD(xlx,xy,xlz)!==B_TORCH)continue;
+    var xg=new THREE.Group();
+    var st=wbox(barkD,0.07,0.7,0.07,0,0.35,0);st.rotation.z=0.08;xg.add(st);
+    xg.add(wbox(clothM,0.1,0.12,0.1,0,0.68,0));
+    addFlame(xg,0,0.82,0,'torch');
+    xg.position.set(ox+xlx+0.5,xy,oz+xlz+0.5);
+    group.add(xg);
+  }
+  for(var wlx=0;wlx<CS;wlx++)for(var wy=0;wy<maxY;wy++)for(var wlz=0;wlz<CS;wlz++){
+    var wb=getD(wlx,wy,wlz);
+    if(wb!==B_WALL&&wb!==B_FLOOR&&wb!==B_ROOF&&wb!==B_WALL_NARROW)continue;
+    var wwx=ox+wlx,wwz=oz+wlz;
+    var bk=wwx+','+wy+','+wwz;
+    ensureBuildMeta(wwx,wy,wwz,wb);
+    if(_buildRoot[bk]&&_buildRoot[bk]!==bk)continue;
+    if(wb===B_WALL){
+      if(getBlock(wwx,wy-1,wwz)===B_WALL)continue;
+      var nL=wwx-1,nB=wwz-1;
+      var rL=_buildRoot[nL+','+wy+','+wwz], rB=_buildRoot[wwx+','+wy+','+nB];
+      if(!_buildRoot[bk]){
+        if(getBlock(nL,wy,wwz)===B_WALL&&!rL)continue;
+        if(getBlock(wwx,wy,nB)===B_WALL&&!rB)continue;
+      }
+    }
+    if(wb===B_WALL_NARROW){
+      if(getBlock(wwx,wy-1,wwz)===B_WALL_NARROW)continue;
+      var dirN=_buildDir[bk]||0, alongN=(dirN===0||dirN===2);
+      var ng=new THREE.Group();
+      for(var ni=0;ni<5;ni++){
+        var no=-0.42+ni*0.21, nt=0.18+(ni%2)*0.02, nh=2.0-(ni%3)*0.03;
+        if(alongN) ng.add(wbox(ni%2?bark:barkD, nt, nh, 0.22, no, nh/2, 0));
+        else ng.add(wbox(ni%2?bark:barkL, 0.22, nh, nt, 0, nh/2, no));
+      }
+      if(alongN){
+        ng.add(wbox(ropeM,0.96,0.06,0.18,0,0.48,0));
+        ng.add(wbox(ropeM,0.96,0.06,0.18,0,1.42,0));
+      } else {
+        ng.add(wbox(ropeM,0.18,0.06,0.96,0,0.48,0));
+        ng.add(wbox(ropeM,0.18,0.06,0.96,0,1.42,0));
+      }
+      ng.position.set(wwx+0.5,wy,wwz+0.5);
+      group.add(ng);
+      continue;
+    }
+    var dir=_buildDir[bk]||0;
+    var alongX=(dir===0||dir===2);
+    var box=wallPieceBox(bk,wwx,wy,wwz,alongX);
+    if(box.spanX>box.spanZ)alongX=true;
+    else if(box.spanZ>box.spanX)alongX=false;
+    var bg=new THREE.Group();
+    if(wb===B_WALL){
+      var hasWin=!!_buildWin[bk];
+      var span=2, nLog=8, thick=0.22;
+      for(var i=0;i<nLog;i++){
+        var o=-0.94+i*(1.88/7);
+        var t=0.20+(i%2)*0.02, h=2.0-(i%3)*0.04;
+        var inWin=hasWin&&i>=2&&i<=5;
+        if(inWin){
+          if(alongX){bg.add(wbox(i%2?bark:barkD,t,0.55,thick,o,0.28,0));bg.add(wbox(i%2?bark:barkD,t,0.52,thick,o,1.72,0));}
+          else {bg.add(wbox(i%2?bark:barkL,thick,0.55,t,0,0.28,o));bg.add(wbox(i%2?bark:barkL,thick,0.52,t,0,1.72,o));}
+        } else {
+          if(alongX) bg.add(wbox(i%2?bark:barkD,t,h,thick,o,h/2,0));
+          else bg.add(wbox(i%2?bark:barkL,thick,h,t,0,h/2,o));
+        }
+      }
+      if(alongX){bg.add(wbox(ropeM,1.96,0.06,0.18,0,0.48,0));bg.add(wbox(ropeM,1.96,0.06,0.18,0,1.42,0));}
+      else {bg.add(wbox(ropeM,0.18,0.06,1.96,0,0.48,0));bg.add(wbox(ropeM,0.18,0.06,1.96,0,1.42,0));}
+      if(hasWin){
+        if(alongX){
+          bg.add(wbox(barkL,0.9,0.1,0.24,0,0.56,0));
+          bg.add(wbox(barkL,0.9,0.1,0.24,0,1.46,0));
+          bg.add(wbox(barkD,0.08,0.9,0.2,-0.42,1.0,0));
+          bg.add(wbox(barkD,0.08,0.9,0.2,0.42,1.0,0));
+        } else {
+          bg.add(wbox(barkL,0.24,0.1,0.9,0,0.56,0));
+          bg.add(wbox(barkL,0.24,0.1,0.9,0,1.46,0));
+          bg.add(wbox(barkD,0.2,0.9,0.08,0,1.0,-0.42));
+          bg.add(wbox(barkD,0.2,0.9,0.08,0,1.0,0.42));
+        }
+      }
+      joinWallCorners(bg, alongX, box.minx, wy, box.minz, 2);
+      bg.position.set(alongX?box.minx+1:wwx+0.5, wy, alongX?wwz+0.5:box.minz+1);
+    } else if(wb===B_FLOOR){
+      for(var i=0;i<9;i++){
+        var o=-0.9+i*0.22,t=0.16+(i%2)*0.02;
+        if(alongX) bg.add(wbox(i%2?bark:barkD,1.95,t,0.2,0,0.08,o));
+        else bg.add(wbox(i%2?bark:barkL,0.2,t,1.95,o,0.08,0));
+      }
+      bg.add(wbox(ropeM,0.2,0.04,0.2,0.7,0.12,0.7));
+      bg.add(wbox(ropeM,0.2,0.04,0.2,-0.7,0.12,-0.7));
+      bg.position.set(wwx+1,wy,wwz+1);
+    } else {
+      var ang=0.42;
+      for(var i=0;i<9;i++){
+        var o=-0.9+i*0.22,lg;
+        if(dir===0||dir===2){
+          lg=wbox(i%2?bark:barkD,0.18,0.12,2.15,o,0.7,0);
+          lg.rotation.x=(dir===0)?ang:-ang;
+        } else {
+          lg=wbox(i%2?bark:barkL,2.15,0.12,0.18,0,0.7,o);
+          lg.rotation.z=(dir===1)?-ang:ang;
+        }
+        bg.add(lg);
+      }
+      bg.add(wbox(ropeM,1.8,0.05,0.05,0,1.15,dir===0?-0.5:(dir===2?0.5:0)));
+      bg.position.set(wwx+1,wy,wwz+1);
+    }
+    group.add(bg);
+  }
+  for(var clx=0;clx<CS;clx++)for(var cy=0;cy<maxY;cy++)for(var clz=0;clz<CS;clz++){
+    if(getD(clx,cy,clz)!==B_CHEST)continue;
+    var cg=new THREE.Group();
+    addChestModel(cg);
+    cg.position.set(ox+clx+0.5,cy,oz+clz+0.5);
+    cg.rotation.y=yawFromDir(blockDirAt(ox+clx,cy,oz+clz));
+    group.add(cg);
+  }
+  var grillTopM=new THREE.MeshBasicMaterial({map:makeGrillTopTex()});
+  var grillSideM=new THREE.MeshBasicMaterial({map:makeGrillSideTex()});
+  for(var glx=0;glx<CS;glx++)for(var gy=0;gy<maxY;gy++)for(var glz=0;glz<CS;glz++){
+    if(getD(glx,gy,glz)!==B_GRILL)continue;
+    var gg=new THREE.Group();
+    gg.add(wbox(grillSideM,1,14*u16,1,0,7*u16,0));
+    gg.add(wbox(grillTopM,1,2*u16,1,0,15*u16,0));
+    gg.position.set(ox+glx+0.5,gy,oz+glz+0.5);
+    gg.rotation.y=yawFromDir(blockDirAt(ox+glx,gy,oz+glz));
+    group.add(gg);
+  }
+  var tentC=new THREE.MeshBasicMaterial({map:makeTentTopTex()});
+  var tentD=new THREE.MeshBasicMaterial({map:makeTentSideTex()});
+  var tentPole=new THREE.MeshBasicMaterial({color:0x6a4420});
+  var tentOpen=new THREE.MeshBasicMaterial({color:0x140e08});
+  var tentRope=new THREE.MeshBasicMaterial({color:0xc4a86a});
+  for(var tlx=0;tlx<CS;tlx++)for(var ty=0;ty<maxY;ty++)for(var tlz=0;tlz<CS;tlz++){
+    if(getD(tlx,ty,tlz)!==B_TENT)continue;
+    var tg=new THREE.Group();
+    tg.add(wbox(tentD,0.92,0.04,1.18,0,0.02,0.02));
+    var L=wbox(tentC,1.24,0.05,1.22,0.27,0.56,0);
+    L.rotation.z=-0.58;
+    tg.add(L);
+    var R=wbox(tentC,1.24,0.05,1.22,-0.27,0.56,0);
+    R.rotation.z=0.58;
+    tg.add(R);
+    tg.add(wbox(tentPole,0.05,0.05,1.28,0,1.08,0));
+    tg.add(wbox(tentPole,0.05,1.08,0.05,0.44,0.54,0.58));
+    tg.add(wbox(tentPole,0.05,1.08,0.05,-0.44,0.54,0.58));
+    tg.add(wbox(tentPole,0.05,1.08,0.05,0.44,0.54,-0.56));
+    tg.add(wbox(tentPole,0.05,1.08,0.05,-0.44,0.54,-0.56));
+    tg.add(wbox(tentOpen,0.26,0.7,0.04,0,0.36,0.62));
+    var fL=wbox(tentD,0.2,0.68,0.03,0.2,0.38,0.6);fL.rotation.y=-0.4;tg.add(fL);
+    var fR=wbox(tentD,0.2,0.68,0.03,-0.2,0.38,0.6);fR.rotation.y=0.4;tg.add(fR);
+    tg.add(wbox(tentPole,0.04,0.14,0.04,0.5,0.07,0.66));
+    tg.add(wbox(tentPole,0.04,0.14,0.04,-0.5,0.07,0.66));
+    tg.add(wbox(tentPole,0.04,0.14,0.04,0.5,0.07,-0.62));
+    tg.add(wbox(tentPole,0.04,0.14,0.04,-0.5,0.07,-0.62));
+    tg.add(wbox(tentRope,0.02,0.02,0.36,0.48,0.12,0.42));
+    tg.add(wbox(tentRope,0.02,0.02,0.36,-0.48,0.12,0.42));
+    tg.add(wbox(tentC,0.08,0.16,0.02,0,1.18,0.12));
+    tg.position.set(ox+tlx+0.5,ty,oz+tlz+0.5);
+    tg.rotation.y=yawFromDir(blockDirAt(ox+tlx,ty,oz+tlz));
+    group.add(tg);
+  }
+  for(var klx=0;klx<CS;klx++)for(var ky=0;ky<maxY;ky++)for(var klz=0;klz<CS;klz++){
+    var kb=getD(klx,ky,klz);
+    if(kb!==B_WATER_COLLECTOR&&kb!==B_WATER_COLLECTOR_FULL)continue;
+    var kg=new THREE.Group();
+    addCollectorModel(kg, kb===B_WATER_COLLECTOR_FULL);
+    kg.position.set(ox+klx+0.5,ky,oz+klz+0.5);
+    kg.rotation.y=yawFromDir(blockDirAt(ox+klx,ky,oz+klz));
+    group.add(kg);
+  }
+    var mushCap=new THREE.MeshBasicMaterial({color:0xc44a28});
+  var mushStem=new THREE.MeshBasicMaterial({color:0xf0e6c8});
+  var mushSpot=new THREE.MeshBasicMaterial({color:0xf7edd8});
+  var mushCapT=new THREE.MeshBasicMaterial({color:0x6b3488});
+  function addTinyShroom(g,x,z,sc,toxic){
+    var st=new THREE.Mesh(new THREE.BoxGeometry(0.035*sc,0.07*sc,0.035*sc),mushStem);
+    st.position.set(x,0.035*sc,z);g.add(st);
+    var cap=new THREE.Mesh(new THREE.BoxGeometry(0.09*sc,0.045*sc,0.09*sc),toxic?mushCapT:mushCap);
+    cap.position.set(x,0.085*sc,z);g.add(cap);
+    var sp=new THREE.Mesh(new THREE.BoxGeometry(0.028*sc,0.012*sc,0.028*sc),mushSpot);
+    sp.position.set(x+0.018*sc,0.11*sc,z-0.012*sc);g.add(sp);
+  }
+  for(var mlx=0;mlx<CS;mlx++)for(var my=0;my<maxY;my++)for(var mlz=0;mlz<CS;mlz++){
+    if(getD(mlx,my,mlz)!==B_MUSHROOM_BLOCK)continue;
+    var toxic=hash(ox+mlx,oz+mlz,SEED+770)>0.35;
+    var mg=new THREE.Group();
+    addTinyShroom(mg,0.00,0.00,1.35,toxic);
+    addTinyShroom(mg,0.08,0.06,0.95,toxic);
+    addTinyShroom(mg,-0.07,0.05,1.05,toxic);
+    var jx=(hash(ox+mlx,oz+mlz,11)-0.5)*0.22,jz=(hash(ox+mlx,oz+mlz,12)-0.5)*0.22;
+    mg.position.set(ox+mlx+0.5+jx,my,oz+mlz+0.5+jz);
+    group.add(mg);
+  }
+scene.add(group);chunkMeshes.set(key,group);if(gameStarted){trySpawnAnimalsInChunk(cx,cz);if(typeof spawnPebblesInChunk==='function')spawnPebblesInChunk(cx,cz);
+  // Spawn guerriers dans les villages si pas encore fait
+  if(genChunk._villageSpawns){
+    for(var vsi=0;vsi<genChunk._villageSpawns.length;vsi++){
+      var vs=genChunk._villageSpawns[vsi];
+      if(vs.spawned)continue;
+      var vscx=Math.floor(vs.x/CHUNK_SIZE),vscz=Math.floor(vs.z/CHUNK_SIZE);
+      if(Math.abs(cx-vscx)<=1&&Math.abs(cz-vscz)<=1){
+        vs.spawned=true;
+        // 3-5 guerriers patrouillent le village
+        var numG=3+Math.floor(Math.random()*3);
+        for(var gi=0;gi<numG;gi++){
+          var ga=Math.random()*Math.PI*2,gr=5+Math.random()*12;
+          var gx=Math.floor(vs.x+Math.cos(ga)*gr),gz=Math.floor(vs.z+Math.sin(ga)*gr);
+          var gy=getH(gx,gz)+1;
+          if(gy>SEA_LEVEL)spawnAnimal(Math.random()<0.4?'mutant':'guerrier',gx,gy,gz);
+        }
+      }
+    }
+  }
+  // Camps de la grotte
+  if(CAVE_NET.campSpawns){
+    for(var csi=0;csi<CAVE_NET.campSpawns.length;csi++){
+      var cs=CAVE_NET.campSpawns[csi];
+      if(cs.spawned)continue;
+      if(Math.abs(cx-cs.cx)<=1&&Math.abs(cz-cs.cz)<=1){
+        cs.spawned=true;
+        var nE=2+Math.floor(Math.random()*2);
+        for(var ei=0;ei<nE;ei++){
+          var ex2=cs.x-3+Math.floor(Math.random()*7), ez2=cs.z-3+Math.floor(Math.random()*7);
+          spawnAnimal(Math.random()<0.5?'rodeur':'guerrier',ex2,CAVE_NET.Y+0.1,ez2);
+        }
+      }
+    }
+  }
+}
+}
+
+function updateChunkVisibility(){
+  chunkMeshes.forEach(function(mesh){if(mesh)mesh.visible=true;});
+}
+
+function makeBlockOutline(){
+  var g=new THREE.Group();
+  var mat=new THREE.MeshBasicMaterial({color:0xffffff});
+  function edge(sx,sy,sz,x,y,z){
+    var geo=new THREE.BoxGeometry(sx,sy,sz);
+    var br=geo.attributes.brightness;
+    if(br&&br.array){for(var i=0;i<br.array.length;i++)br.array[i]=1;}
+    var m=new THREE.Mesh(geo,mat);
+    m.position.set(x,y,z);g.add(m);
+  }
+  var t=0.016,a=0.508,L=1.016;
+  var cs=[-a,a];
+  for(var i=0;i<2;i++)for(var j=0;j<2;j++){
+    edge(L,t,t, 0,cs[i],cs[j]);
+    edge(t,L,t, cs[i],0,cs[j]);
+    edge(t,t,L, cs[i],cs[j],0);
+  }
+  g.visible=false;
+  return g;
+}
+var hlMesh=makeBlockOutline();scene.add(hlMesh);
+

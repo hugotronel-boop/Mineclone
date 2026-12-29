@@ -1,0 +1,76 @@
+# Mineclone
+
+Jeu de survie voxel dans le navigateur (HTML/CSS/JS, aucun build).
+Jouable sur GitHub Pages : https://hugotronel-boop.github.io/Mineclone/
+
+## Structure du code
+
+Le 29 décembre 2026, le fichier unique `index.html` (13 521 lignes,
+commit `750d82778a28cdce743152e5f51d23946009af07`) a été découpé en
+plusieurs fichiers, sans changement de comportement : scripts classiques
+(pas de modules ES, pas de build), chargés dans l'ordre d'origine,
+mêmes variables globales.
+
+| Fichier | Lignes | Contenu (lignes d'origine) |
+|---|---:|---|
+| `index.html` | 406 | Page/interface, HTML du body inchangé (1-9 + 2301-2680 + 13519-13521) |
+| `css/style.css` | 2 289 | Tout le CSS (11-2299) |
+| `js/engine.js` | 292 | Moteur WebGL minimal « THREE » maison (2682-2973) |
+| `js/core.js` | 279 | Constantes, météo, IDs blocs/items (2974-3252) |
+| `js/textures.js` | 672 | Textures procédurales des blocs (3253-3922) |
+| `js/world.js` | 1 674 | Scène/renderer, îles/biomes, grotte, génération chunks/villages, maillage (3923-5596) |
+| `js/player.js` | 370 | Joueur, survie (jauges), paramètres, mort/respawn, recettes (5597-5966) |
+| `js/inventory.js` | 1 156 | Icônes items, inventaire/craft (UI), carte, usage des items (5967-7119) |
+| `js/interactions.js` | 810 | Loot/coffres du monde, sommeil, collecteurs d'eau, interactions, spawn (7120-7929) |
+| `js/mobs.js` | 1 845 | Animaux & cannibales : définitions/meshes, spawn, écologie, IA, nuits, patrouilles (7930-9774) |
+| `js/gameplay.js` | 1 492 | Combat, casse de blocs, furtivité, construction, radeau, déplacements, contrôles, menu/boot (9775-11266) |
+| `js/save.js` | 212 | Sauvegarde/chargement localStorage (11267-11478) |
+| `js/systems.js` | 720 | Manette, lance-pierre/arc, coffres joueur, cuisson (11479-12198) |
+| `js/audio.js` | 483 | Audio Web Audio : SFX, ambiance, musique procédurale (12199-12681) |
+| `js/ui.js` | 836 | Éditeur HUD, feedback, viewmodel 1re personne, boucle `animate()` (12682-13517) |
+
+Ordre de chargement (dans `index.html`, à ne pas changer sans vérifier les
+dépendances entre fichiers) : engine, core, textures, world, player,
+inventory, interactions, mobs, gameplay, save, systems, audio, ui.
+
+Pourquoi 13 fichiers JS plutôt que 6 : dans le fichier unique, les thèmes
+s'entremêlent (déplacements/contrôles/menu après les mobs, audio avant le
+HUD…). Chaque fichier est un intervalle contigu du code d'origine, dans
+l'ordre — c'est ce qui rend la preuve de fidélité ci-dessous possible.
+
+## Fidélité au code d'origine
+
+- Aucune ligne de code modifiée. En remettant les morceaux bout à bout (et la
+  ligne déplacée ci-dessous à sa place), on reconstruit l'original
+  **octet pour octet** (SHA-256 identique : `602c51be…dfe`).
+- **Une seule ligne déplacée** (verbatim) : la boucle d'icônes hotbar,
+  ex-ligne 3920, de la fin de `textures.js` à la fin de `inventory.js`. Elle
+  appelle `paintItemToCanvas`, définie dans la partie inventaire : dans le
+  fichier unique, le hoisting des fonctions la rendait disponible plus tôt ;
+  en scripts séparés, elle doit s'exécuter après sa définition. Sans ce
+  déplacement : `ReferenceError` au chargement (constaté en test, puis
+  corrigé). 5 lignes de commentaire explicatif ajoutées, c'est tout.
+- `node --check` OK sur les 13 fichiers JS.
+
+## Tests du découpage (29 décembre 2026)
+
+Chromium headless réel, viewport mobile 390×844, émulation tactile, vrais
+événements touch, même scénario sur la version découpée et sur l'original :
+menu affiché, tap « Nouvelle partie » → partie démarrée (chunks et animaux
+spawnés), drag joystick → déplacement, drag caméra, inventaire ouvert/fermé,
+sauvegarde localStorage puis reprise après rechargement. **0 exception JS**
+des deux côtés ; CSS + 13 JS servis en 200.
+
+Non testé à cette occasion : ressenti réel sur iPhone (tactile, fluidité,
+audio), parties longues, nuit/cannibales en conditions réelles, craft
+complet, construction, manette.
+
+## Lancer en local
+
+Servir le dossier en HTTP (les `<script src>` ne marchent pas en `file://`
+partout) :
+
+```sh
+python3 -m http.server 8000
+# puis ouvrir http://localhost:8000/
+```
