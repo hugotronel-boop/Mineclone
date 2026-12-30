@@ -117,10 +117,11 @@ function resizeRenderer(){
   var cv=document.getElementById('canvas');
   if(cv){cv.style.width='100%';cv.style.height='100%';cv.style.imageRendering='pixelated';}
   camera.aspect=w/Math.max(1,h);
-  camera.far=PERF.far;
+  camera.far=highlands?850:PERF.far;
   camera.updateProjectionMatrix();
 }
 function applySettings(){
+  camera.far=highlands?850:PERF.far;
   RENDER_DIST=Math.max(2,Math.min(8, SETTINGS.renderDist));
   if(renderer&&renderer.setPixelRatio)
     renderer.setPixelRatio(Math.min(SETTINGS.pixelRatio||1, window.devicePixelRatio||1, isMobile?1.25:2));

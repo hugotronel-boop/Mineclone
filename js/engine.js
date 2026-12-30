@@ -219,6 +219,7 @@ var THREE = (function () {
     #endif
     uniform float uFogNear, uFogFar;
     varying mediump vec2 vUV;
+    varying mediump vec3 vTerrain;
     varying mediump float vFog, vBr, vAO;
     #ifdef RELIEF
     attribute vec3 aT, aB;
@@ -233,6 +234,7 @@ var THREE = (function () {
       #endif
       vFog=clamp((gl_Position.w-uFogNear)/(uFogFar-uFogNear),0.,1.);
       vUV=aUV;
+      vTerrain=world.xyz/128.;
       vBr=aBr;
       vAO=aAO;
       #ifdef RELIEF
@@ -248,6 +250,7 @@ var THREE = (function () {
     uniform vec3 uFogColor;
     uniform float uUseColor, uAmbient;
     varying vec2 vUV;
+    varying mediump vec3 vTerrain;
     varying float vFog, vBr, vAO;
     #ifdef RELIEF
     uniform sampler2D uNormalMap;
@@ -337,7 +340,12 @@ var THREE = (function () {
     #endif
     void main(){
       vec4 col=uColor;
-      if(uUseColor<.5){
+      if(uUseColor>1.5){
+        vec2 grain=texture2D(uTex,vTerrain.xz).rg+
+          texture2D(uTex,vec2(vTerrain.x-.67*vTerrain.z,vTerrain.y)).rg-1.;
+        float detail=1.+dot(grain,vec2(.14,.28));
+        col=vec4(vec3(vUV,vBr)*detail*clamp(1.+uAmbient,.035,1.),1.);
+      }else if(uUseColor<.5){
         col=texture2D(uTex,vUV);
         // L'occlusion atténue la lumière ambiante, avant les reflets et la torche.
         float br=clamp(vBr+uAmbient,0.,1.)*(1.-vAO);
@@ -633,15 +641,18 @@ var THREE = (function () {
         interleaved[i*8]=posArr[i*3];interleaved[i*8+1]=posArr[i*3+1];interleaved[i*8+2]=posArr[i*3+2];
         interleaved[i*8+3]=uvArr[i*2];interleaved[i*8+4]=uvArr[i*2+1];interleaved[i*8+5]=brArr[i];
       }
-      packAxes(new Int8Array(interleaved.buffer),posArr,uvArr,geo.index);
+      const landscape=this.material.landscape;
+      if(!landscape)packAxes(new Int8Array(interleaved.buffer),posArr,uvArr,geo.index);
+      // Actualiser la grille lointaine dans les deux mêmes tampons GPU.
+      if(landscape&&this._glBufs)bufs=this._glBufs;
       // Octet libre après la tangente. 0 à 40 % d'ombre, sans élargir le sommet.
       if(geo.attributes.ao){
         const ao=geo.attributes.ao.array,bytes=new Uint8Array(interleaved.buffer);
         for(let i=0;i<n;i++)bytes[32*i+27]=ao[i]*34;
       }
       if(geo.shared){bufs.context=gl;geo._glBuf=bufs;}
-      bufs.vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufs.vbo);gl.bufferData(gl.ARRAY_BUFFER,interleaved,gl.STATIC_DRAW);bufs.count=n;
-      if(geo.index){bufs.ibo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);var idx=geo.index instanceof Array?new Uint16Array(geo.index):geo.index;gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);bufs.icount=idx.length;}
+      bufs.vbo=bufs.vbo||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufs.vbo);gl.bufferData(gl.ARRAY_BUFFER,interleaved,gl.STATIC_DRAW);bufs.count=n;
+      if(geo.index){bufs.ibo=bufs.ibo||gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);var idx=geo.index instanceof Array?new Uint16Array(geo.index):geo.index;gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);bufs.icount=idx.length;}
       this._glBufs=bufs;this._dirty=false;
     },
     _drawSelf:function(gl,cam,loc,parent){
@@ -678,7 +689,7 @@ var THREE = (function () {
           loc.boundNormals=mat.map;
         }
       }
-      if(mat.map){mat.map._upload(gl);gl.bindTexture(gl.TEXTURE_2D,mat.map._glTex);gl.uniform1f(loc.useColor,0);}
+      if(mat.map){mat.map._upload(gl);gl.bindTexture(gl.TEXTURE_2D,mat.map._glTex);gl.uniform1f(loc.useColor,mat.landscape?2:0);}
       else{gl.uniform1f(loc.useColor,1);gl.uniform4f(loc.color,mat.color.r,mat.color.g,mat.color.b,mat.opacity);}
       if(mat.transparent){gl.enable(gl.BLEND);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
       if(mat.depthTest===false)gl.disable(gl.DEPTH_TEST);

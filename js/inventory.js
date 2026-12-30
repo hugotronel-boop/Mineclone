@@ -175,7 +175,7 @@ function mapTint(x,z){
   if(!t.island)return t.fresh?0x277f9c:h>=17?0x3eafba:0x104769;
   const r=hash(x,z,SEED+56);
   let color=t.biome==='beach'?0xeac88c:t.biome==='forest'?0x568447:0x98b65b;
-  if(t.biome==='mountain')color=t.alpine&&h>64?0xf0f0ee:
+  if(t.biome==='mountain')color=(t.massif?t.snow:t.alpine&&h>64)?0xf0f0ee:
     h>48?0x89887e:0x798456;
   if((t.biome==='forest'&&r<.48)||(t.biome==='plain'&&r<.2)||
     (t.biome==='mountain'&&h<48&&r<.18))color=r<.11?0x214f39:0x366739;

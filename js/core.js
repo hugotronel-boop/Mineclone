@@ -12,7 +12,7 @@ var PERF={
   animalDist2: isMobile?28*28:80*80,
   unloadPad: isMobile?1:2
 };
-var CHUNK_SIZE=16,CHUNK_HEIGHT=128,RENDER_DIST=isMobile?2:4;
+var CHUNK_SIZE=16,CHUNK_HEIGHT=256,RENDER_DIST=isMobile?2:4;
 var _wasInWater=false;
 var GRAVITY=-25,JUMP_FORCE=7.1,MOVE_SPEED=5,SEA_LEVEL=20;
 var gameMode='survival';

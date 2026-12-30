@@ -37,7 +37,7 @@ function updateCloudLayer(dt,underwater){
   // Le plan se recentre d'une période entière, sans glisser avec le joueur.
   p.x=Math.round((eye.x-cloudWind)/160)*160+cloudWind;
   p.z=Math.round(eye.z/160)*160;
-  p.y=eye.y+Math.min(82,camera.far*.38);
+  p.y=highlands?Math.max(268,eye.y+82):eye.y+Math.min(82,camera.far*.38);
 }
 
 function hash(x,z,s){var h=Math.sin(x*127.1+z*311.7+s*43.3)*43758.5453;return h-Math.floor(h);}
@@ -49,7 +49,7 @@ var ISLE_A={cx:0,cz:0,r:750},ISLE_B={cx:1115,cz:0,r:200},ISLE_C={cx:-1040,cz:280
 
 // Plan de l'archipel. Les tracés sont en coordonnées de la carte 1188 × 832.
 // Un seul repère pour les blocs, la carte, les ponts et les points d'intérêt.
-var archipelago=true;
+var archipelago=true,highlands=true;
 const Atlas=(()=>{
   const W=1188,H=832,N=W*H,S=2800/W;
   const X=u=>Math.round(u*S-1360),Z=v=>Math.round(v*S-980);
@@ -188,6 +188,62 @@ const Atlas=(()=>{
     }
   }
   function mix(a,b,t){return a+(b-a)*Math.min(1,Math.max(0,t));}
+  // Chaque arête relie deux altitudes. L'enveloppe des versants forme des cols
+  // entre les pointes et des contreforts qui se perdent dans la forêt.
+  const ranges=[
+    {x:595,z:379,w:146,h:135,top:200,sites:[6,8,11,12,13],lines:[
+      [611,349,200,635,362,157,663,352,107,698,331,41],
+      [611,349,200,598,337,163,603,313,126,638,274,39],
+      [611,349,200,587,355,124,566,334,92,531,352,121,490,373,44],
+      [611,349,200,617,375,133,639,398,96,652,423,110,670,462,28],
+      [611,349,200,581,382,95,559,409,86,542,427,112,508,453,42],
+      [542,427,112,568,449,72,606,426,79,639,398,96],
+      [531,352,121,521,327,68,493,310,21],
+      [635,362,157,651,382,117,692,399,59]
+    ]},
+    {x:1049,z:432,w:68,h:67,top:81,sites:[2],lines:[
+      [1050,436,81,1042,419,59,1051,399,26],
+      [1050,436,81,1070,447,52,1091,438,21],
+      [1050,436,81,1030,459,35]
+    ]},
+    {x:125,z:522,w:67,h:67,top:69,sites:[3],lines:[
+      [115,524,69,101,535,41,98,565,14],
+      [115,524,69,126,504,49,149,486,15],
+      [115,524,69,142,538,32,169,529,11]
+    ]}
+  ];
+  function smooth(t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
+  function sculpt(range,x,z,d){
+    const radius=((x-range.x)/range.w)**2+((z-range.z)/range.h)**2;
+    if(radius>=1)return 0;
+    const central=range===ranges[0],scale=central?1:.53;
+    const a=sn(x/(32*scale),z/(32*scale),SEED+811)-.5;
+    const b=sn(x/(41*scale),z/(41*scale),SEED+912)-.5;
+    const u=x+scale*a*12,v=z+scale*b*13;
+    let rise=0;
+    for(const line of range.lines)for(let i=3;i<line.length;i+=3){
+      const dx=line[i]-line[i-3],dz=line[i+1]-line[i-2];
+      const px=u-line[i-3],pz=v-line[i-2];
+      const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(dx*dx+dz*dz)));
+      const dist=Math.sqrt((px-t*dx)**2+(pz-t*dz)**2);
+      const crest=mix(line[i-1],line[i+2],t);
+      rise=Math.max(rise,crest/(1+dist*(central?.019:.037))-.34*dist);
+    }
+    const folds=ridgeFbm(u/(21*scale),v/(21*scale),4,SEED+763);
+    rise+=(folds-.4)*scale*27*Math.min(1,rise/20,(range.top-rise)/38);
+    // Garder les gorges, la cuvette du cratère et les accès aux abris.
+    if(central){
+      const bowl=Math.hypot((u-590)*.89,v-391);
+      rise*=.39+.61*smooth((bowl-4)/21);
+    }
+    let mask=smooth((1-radius)*1.6)*smooth(d/(central?25:14));
+    const nearby=range.sites;
+    for(const i of nearby){
+      const [sx,sz]=sites[i];
+      mask*=smooth((Math.hypot(x-sx,z-sz)-7)/(central?28:17));
+    }
+    return Math.min(range.top,rise)*mask;
+  }
   function sample(field,i,f,g){
     const a=field[i],b=field[i+W];
     return (a+(field[i+1]-a)*f)*(1-g)+(b+(field[i+W+1]-b)*f)*g;
@@ -199,7 +255,7 @@ const Atlas=(()=>{
     if(!land)init();
     if(x< -1355||x>1435||z< -975||z>973)return sea;
     const k=((x&255)<<8)|(z&255),old=cache[k];
-    if(old&&old.x===x&&old.z===z&&old.seed===SEED)return old;
+    if(old&&old.x===x&&old.z===z&&old.seed===SEED&&old.highlands===highlands)return old;
     const px=(x+1360)/S,pz=(z+980)/S;
     const u=px+(sn(px/11,pz/11,19)-.5)*3.3,v=pz+(sn(px/12,pz/12,37)-.5)*3.3;
     const i=Math.floor(v)*W+Math.floor(u),j=Math.round(pz)*W+Math.round(px);
@@ -207,7 +263,7 @@ const Atlas=(()=>{
     const path=!!trail[j],id=land[Math.round(v)*W+Math.round(u)];
     const d=val(water),edge=val(coast),p=val(peaks);
     const wood=!!deck[j]||path&&d<1.6;
-    let h,biome,fall=0;
+    let h,biome,fall=0,massif=false,snow=false;
     if(!id){
       h=20-Math.ceil(Math.min(7,.5+val(river)*.56));
       biome='ocean';
@@ -224,6 +280,15 @@ const Atlas=(()=>{
       if(main)rise*=1+.105*Math.cos(8*Math.atan2(v-390,u-590));
       if(crater<46)rise=mix(Math.max(3,43-Math.abs(crater-24)*2.5),rise,(crater-27)/19);
       const desert=(Math.hypot((u-360)/55,(v-628)/74)<1||Math.hypot((u-361)/47,(v-182)/60)<1);
+      if(highlands){
+        const range=ranges[id-1];
+        const uplift=sculpt(range,px,pz,d);
+        if(uplift>0){
+          // Conserver les anciens piémonts et le bord du cratère.
+          rise=Math.max(uplift,rise*(id===1?.92:.65));
+          massif=rise>8;
+        }
+      }
       const rock=(rise>8||crater<26)&&!desert;
       if(Math.abs(px-579)<26&&pz>425&&pz<492){
         const q=Math.max(0,1-Math.abs(px-579)/26)*Math.min(1,(pz-425)/20);
@@ -246,11 +311,17 @@ const Atlas=(()=>{
         h=Math.min(h,Math.floor(21+Math.max(0,d-1.6)*1.25));
         if(px<255&&px>184&&pz>450&&pz<505||px>902&&px<988&&pz>411&&pz<435)h=Math.min(h,22);
       }
+      if(massif){
+        const threshold=(id===1?109:id===2?83:76)+
+          (sn(x/28,z/28,SEED+63)-.5)*(id===1?55:22)+
+          (sn(x/7,z/7,SEED+28)-.5)*9;
+        snow=h>threshold;
+      }
       biome=desert||edge<6&&!rock?'beach':rock?'mountain':b>.49?'forest':'plain';
     }
     if(wood)h=21;
     const alpine=Math.hypot(u-590,v-390)<158;
-    return cache[k]={x,z,seed:SEED,h,biome,island:id,path,wood,fall,alpine,fresh:!id&&edge>0,post:wood&&posts.has(x+z*4096)};
+    return cache[k]={x,z,seed:SEED,highlands,h,biome,island:id,path,wood,fall,alpine,massif,snow,fresh:!id&&edge>0,post:wood&&posts.has(x+z*4096)};
   }
   return {at,X,Z,camps,shelters,caves,bridges};
 })();
@@ -767,15 +838,17 @@ function genChunk(cx,cz){
     var beach=biome==='beach'||(biome==='ocean'&&h>=SEA_LEVEL-1),snowLine=h>SEA_LEVEL+48,highMtn=biome==='mountain'&&h>SEA_LEVEL+22;
     const terrain=archipelago?Atlas.at(wx,wz):null;
     if(terrain){
-      snowLine=terrain.alpine&&h>SEA_LEVEL+58;
+      snowLine=terrain.massif?terrain.snow:terrain.alpine&&h>SEA_LEVEL+58;
       highMtn=biome==='mountain'&&(terrain.alpine?h>SEA_LEVEL+30:h>SEA_LEVEL+36);
     }
     var surfNoise=hash(wx*3.7+5,wz*2.9+7,SEED+42);
-    for(var y=0;y<CH;y++){
+    // Un tableau neuf est déjà rempli d'air au-dessus du terrain.
+    const filled=lake?Math.max(h,lakeLevel+1):Math.max(h,SEA_LEVEL);
+    for(var y=0;y<filled;y++){
       var b=B_AIR;
       if(y===0)b=B_STONE;
       else if(y<h){
-        if(y>=h-1){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine)b=B_SNOW;else if(highMtn){b=(terrain?terrain.alpine&&h>SEA_LEVEL+44:h>SEA_LEVEL+28)&&surfNoise>0.32?B_SNOW:(surfNoise>0.38?B_STONE:B_GRAVEL);}else if(biome==='mountain')b=surfNoise>0.62?B_STONE:(surfNoise>0.38?B_GRAVEL:B_GRASS);else b=B_GRASS;}
+        if(y>=h-1){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine)b=B_SNOW;else if(terrain&&terrain.massif&&highMtn)b=surfNoise>.18?B_STONE:B_GRAVEL;else if(highMtn){b=(terrain?terrain.alpine&&h>SEA_LEVEL+44:h>SEA_LEVEL+28)&&surfNoise>0.32?B_SNOW:(surfNoise>0.38?B_STONE:B_GRAVEL);}else if(biome==='mountain')b=surfNoise>0.62?B_STONE:(surfNoise>0.38?B_GRAVEL:B_GRASS);else b=B_GRASS;}
         else if(y>=h-2){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine||highMtn)b=hash(wx*1.3,wz*2.1+y,SEED+90)>0.35?B_STONE:B_GRAVEL;else b=B_DIRT;}
         else if(y>=h-6){if(beach||lake)b=B_SAND;else if(highMtn||biome==='mountain'){var fn=hash(wx*1.7+y*0.3,wz*2.3+y*0.2,SEED+91);b=fn>0.42?B_STONE:fn>0.18?B_GRAVEL:B_DIRT;}else b=B_DIRT;}
         else{b=B_STONE;var vn=hash(wx+y*3.1,wz*4.3+y,SEED+77);if(vn>0.88)b=B_COAL;else if(vn>0.82)b=B_GRAVEL;if(hash(wx*5+y,wz*3,SEED+33)>0.89&&y<h-8&&y>3)b=B_IRON;}
@@ -793,8 +866,9 @@ function genChunk(cx,cz){
         continue;
       }
       if(site.fall>20){for(let y=h;y<site.fall;y++)data[idx(lx,y,lz)]=B_WATER;continue;}
+      if(site.massif&&highMtn&&!site.path)continue;
       if(site.path){
-        data[idx(lx,h-1,lz)]=surfNoise>.74?B_GRAVEL:B_SAND;
+        data[idx(lx,h-1,lz)]=site.massif&&h>50?B_GRAVEL:surfNoise>.74?B_GRAVEL:B_SAND;
         continue;
       }
     }
@@ -2577,8 +2651,123 @@ scene.add(group);chunkMeshes.set(key,group);if(gameStarted&&!refreshOnly){trySpa
 }
 }
 
+// Au-delà des blocs jouables, une seule grille sans collisions suit les mêmes
+// altitudes. Pas de régions, de créatures ou d'ombres supplémentaires à charger.
+const horizon=(()=>{
+  let mesh,lastX,lastZ,lastRadius,lastSeed;
+  const samples=new Map();
+  function sample(x,z){
+    const key=x+8192*z;
+    let item=samples.get(key);
+    if(item)return item;
+    const t=Atlas.at(x,z),h=t.h;
+    const sea=!t.island&&!t.wood;
+    let color;
+    if(sea)color=t.fresh?0x26839e:h>16?0x288eae:0x146897;
+    else if(t.wood)color=0x875632;
+    else if(t.biome==='beach')color=0xe6c887;
+    else if(t.biome==='mountain'&&h>50)
+      color=(t.massif?t.snow:t.alpine&&h>69)?0xf4f8ff:0x85848a;
+    else color=t.biome==='forest'?0x335c2c:t.biome==='mountain'?0x60733e:0x78a549;
+    const trees=!sea&&!t.wood&&!t.path&&t.biome==='forest';
+    const canopy=trees?hash(x,z,SEED+315)*6:0;
+    item={h:sea?Math.max(19.86,t.fall):h+canopy,color,snow:t.snow};
+    samples.set(key,item);
+    return item;
+  }
+  // Les points éloignés restent alignés sur le monde en marchant.
+  function axis(center){
+    const a=[];
+    for(let d=-896;d<=896;d+=4){
+      const r=Math.abs(d),stride=r<=80?4:r<=256?8:r<=512?16:32;
+      if((center+d)%stride===0)a.push(center+d);
+    }
+    return a;
+  }
+  function update(cx,cz){
+    if(!highlands){if(mesh)mesh.visible=false;return;}
+    if(mesh)mesh.visible=true;
+    if(lastX===cx&&lastZ===cz&&lastRadius===RENDER_DIST&&lastSeed===SEED)return;
+    if(lastSeed!==SEED||samples.size>90000)samples.clear();
+    lastSeed=SEED;lastX=cx;lastZ=cz;lastRadius=RENDER_DIST;
+    const size=CHUNK_SIZE,x0=(cx-RENDER_DIST)*size,z0=(cz-RENDER_DIST)*size;
+    const x1=(cx+RENDER_DIST+1)*size,z1=(cz+RENDER_DIST+1)*size;
+    const xs=axis(cx*size),zs=axis(cz*size),w=xs.length,n=w*zs.length;
+    const capacity=n+2*(w+zs.length);
+    const points=new Array(n),pos=new Float32Array(3*capacity),uv=new Float32Array(2*capacity);
+    const blue=new Float32Array(capacity),idx=new Uint16Array(6*capacity);
+    let count=0;
+    for(let j=0;j<zs.length;j++)for(let i=0;i<w;i++){
+      const k=i+j*w,x=xs[i],z=zs[j];
+      if(x>x0&&x<x1&&z>z0&&z<z1)continue;
+      const t=points[k]=sample(x,z);
+      pos[3*k]=x;pos[3*k+1]=t.h;pos[3*k+2]=z;
+      if(i&&j&&!(x>x0&&x<=x1&&z>z0&&z<=z1)){
+        idx[count++]=k-w-1;idx[count++]=k-1;idx[count++]=k;
+        idx[count++]=k-w-1;idx[count++]=k;idx[count++]=k-w;
+      }
+    }
+    // Lumière rasante sur les combes et les crêtes, couleur par sommet.
+    for(let j=0;j<zs.length;j++)for(let i=0;i<w;i++){
+      const k=i+j*w,t=points[k];
+      if(!t)continue;
+      const dx=i&&i<w-1?((points[k+1]||t).h-(points[k-1]||t).h)/(xs[i+1]-xs[i-1]):0;
+      const dz=j&&j<zs.length-1?((points[k+w]||t).h-(points[k-w]||t).h)/(zs[j+1]-zs[j-1]):0;
+      const sun=(.69-.64*dx-.34*dz)/Math.sqrt(1+dx*dx+dz*dz);
+      const light=((t.snow?.73:.51)+.54*Math.max(0,sun))/255;
+      uv[2*k]=(t.color>>16)*light;
+      uv[2*k+1]=((t.color>>8)&255)*light;
+      blue[k]=(t.color&255)*light;
+    }
+    // Fermer la jonction entre la grille et les marches des blocs proches.
+    let used=n;
+    function edge(start,end,step){
+      for(let k=start;k<=end;k+=step){
+        const q=used++;
+        pos[3*q]=pos[3*k];pos[3*q+1]=Math.max(0,pos[3*k+1]-24);pos[3*q+2]=pos[3*k+2];
+        uv[2*q]=uv[2*k]*.65;uv[2*q+1]=uv[2*k+1]*.65;blue[q]=blue[k]*.65;
+        if(k===start)continue;
+        idx[count++]=k-step;idx[count++]=q-1;idx[count++]=q;
+        idx[count++]=k-step;idx[count++]=q;idx[count++]=k;
+      }
+    }
+    const l=xs.indexOf(x0),r=xs.indexOf(x1),a=zs.indexOf(z0)*w,b=zs.indexOf(z1)*w;
+    edge(a+l,a+r,1);edge(b+l,b+r,1);edge(a+l,b+l,w);edge(a+r,b+r,w);
+    if(!mesh){
+      // Microrelief fixé au monde pour les falaises et le couvert forestier.
+      const cv=document.createElement('canvas');
+      cv.width=cv.height=128;
+      const ctx=cv.getContext('2d'),img=ctx.createImageData(128,128);
+      for(let z=0;z<128;z++)for(let x=0;x<128;x++){
+        const i=4*(x+z*128);
+        img.data[i]=hash(x,z,61)*255;
+        img.data[i+1]=SurfaceNoise.fractal(x/128,z/128,7,9,318)*255;
+        img.data[i+2]=0;img.data[i+3]=255;
+      }
+      ctx.putImageData(img,0,0);
+      const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv)});
+      material.landscape=true;
+      mesh=new THREE.Mesh(new THREE.BufferGeometry(),material);
+      scene.add(mesh);
+    }
+    const geo=mesh.geometry;
+    geo.setAttribute('position',{array:pos.subarray(0,3*used),itemSize:3});
+    geo.setAttribute('uv',{array:uv.subarray(0,2*used),itemSize:2});
+    geo.setAttribute('brightness',{array:blue.subarray(0,used),itemSize:1});
+    geo.index=idx.subarray(0,count);
+    mesh._dirty=true;
+  }
+  return {update};
+})();
+
 function updateChunkVisibility(){
-  chunkMeshes.forEach(function(mesh){if(mesh)mesh.visible=true;});
+  if(!highlands)return;
+  const x=Math.floor(player.pos.x/CHUNK_SIZE),z=Math.floor(player.pos.z/CHUNK_SIZE);
+  chunkMeshes.forEach(mesh=>{
+    const {cx,cz}=mesh.userData;
+    mesh.visible=Math.max(Math.abs(cx-x),Math.abs(cz-z))<=RENDER_DIST;
+  });
+  horizon.update(x,z);
 }
 
 function makeBlockOutline(){

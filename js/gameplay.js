@@ -1277,11 +1277,14 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 
 function refreshMenuButtons(){
   const picker=document.getElementById('world-slot');
-  const classic=hasSave(CLASSIC_SAVE);
-  picker.style.display=classic?'block':'none';
-  if(!classic)picker.value='arch';
-  SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:ARCH_SAVE;
-  archipelago=SAVE_KEY===ARCH_SAVE;
+  const classic=hasSave(CLASSIC_SAVE),low=hasSave(LOW_SAVE);
+  document.getElementById('slot-classic').hidden=!classic;
+  document.getElementById('slot-low').hidden=!low;
+  picker.style.display=classic||low?'block':'none';
+  if((!classic&&picker.value==='classic')||(!low&&picker.value==='low'))picker.value='arch';
+  SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:picker.value==='low'?LOW_SAVE:ARCH_SAVE;
+  archipelago=SAVE_KEY!==CLASSIC_SAVE;
+  highlands=SAVE_KEY===ARCH_SAVE;
   var hasSv=hasSave();
   var cb=document.getElementById('continueBtn');
   var sb=document.getElementById('startBtn');
@@ -1289,8 +1292,8 @@ function refreshMenuButtons(){
   var set=document.getElementById('btn-settings-open');
   if(cb)cb.style.display=hasSv?'block':'none';
   if(sb){
-    sb.style.display=archipelago?'block':'none';
-    sb.textContent=hasSv?'Nouvelle partie (écrase cet archipel)':'Nouvelle partie · Archipel';
+    sb.style.display=highlands?'block':'none';
+    sb.textContent=hasSv?'Nouvelle partie (écrase cet archipel)':'Nouvelle partie · Hautes cimes';
   }
   if(set)set.style.display='block';
   if(db)db.style.display=hasSv?'block':'none';
@@ -1433,8 +1436,9 @@ function hideOverlayAndBoot(loadSave){
   if(document.body)document.body.classList.add('ingame');
   gameStarted=true;
   try{
+  if(!loadSave){SAVE_KEY=ARCH_SAVE;archipelago=highlands=true;}
+  CHUNK_HEIGHT=highlands?256:128;
   applySettings();
-  if(!loadSave){SAVE_KEY=ARCH_SAVE;archipelago=true;}
   _fogMapBounds=archipelago?{wx0:-1360,wx1:1440,wz0:-980,wz1:980}:{wx0:-900,wx1:1400,wz0:-900,wz1:900};
   if(!loadSave){
     SEED=(SETTINGS.seed&&SETTINGS.seed>0)?SETTINGS.seed:9359;

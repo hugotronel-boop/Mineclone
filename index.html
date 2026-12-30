@@ -370,10 +370,11 @@
     <div id="overlay-content" style="margin-block:auto">
       <h1>MINECLONE</h1>
       <div id="overlay-tagline">Survivre. Ou mourir.</div>
-      <div id="overlay-build">v79 · Archipel</div>
+      <div id="overlay-build">v80 · Hautes cimes</div>
       <select id="world-slot" aria-label="Monde à ouvrir" style="display:none;width:min(320px,86vw);padding:10px;font-size:16px;background:#172b23;color:#f4edd9;border:1px solid #809473">
-        <option value="arch">Nouvel archipel</option>
-        <option value="classic">Îles classiques</option>
+        <option value="arch">Archipel · Hautes cimes</option>
+        <option id="slot-low" value="low">Archipel · Ancien relief</option>
+        <option id="slot-classic" value="classic">Îles classiques</option>
       </select>
       <button type="button" id="continueBtn" onclick="window.continueGame&&window.continueGame()">Continuer</button>
       <button type="button" id="startBtn">Nouvelle partie</button>
@@ -392,17 +393,17 @@
     </div>
   </div>
 
-<script src="js/engine.js?v=sun1"></script>
-<script src="js/core.js?v=relief1"></script>
+<script src="js/engine.js?v=cimes1"></script>
+<script src="js/core.js?v=cimes1"></script>
 <script src="js/textures.js?v=relief1"></script>
-<script src="js/world.js?v=arch1"></script>
-<script src="js/player.js?v=arch1"></script>
+<script src="js/world.js?v=cimes1"></script>
+<script src="js/player.js?v=cimes1"></script>
 <script src="js/item-icons.js?v=art1"></script>
-<script src="js/inventory.js?v=arch1"></script>
+<script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=arch1"></script>
-<script src="js/save.js?v=arch1"></script>
+<script src="js/gameplay.js?v=cimes1"></script>
+<script src="js/save.js?v=cimes1"></script>
 <script src="js/systems.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js?v=drops2"></script>

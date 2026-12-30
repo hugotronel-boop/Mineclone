@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════
 //  SYSTÈME DE SAUVEGARDE — localStorage
 // ════════════════════════════════════════════════════════
-const CLASSIC_SAVE='mc_save_v1',ARCH_SAVE='mc_archipelago_v1';
+const CLASSIC_SAVE='mc_save_v1',LOW_SAVE='mc_archipelago_v1',ARCH_SAVE='mc_archipelago_v2';
 var SAVE_KEY=ARCH_SAVE;
 var _autoSaveTimer=0;
 var _saveIndicatorTimeout=null;
