@@ -49,7 +49,47 @@ function drawTemp(){
     row.appendChild(el);
   }
 }
-function updateBars(){drawHearts();drawFood();drawThirst();drawStamina();drawAir();drawTemp();}
+function updateBars(){
+  drawHearts();drawFood();drawThirst();drawStamina();drawAir();drawTemp();
+  // Créatif : faim/soif/endurance/température masquées (cœurs et air gardés)
+  var hide=(typeof isCreative==='function'&&isCreative())?'none':'';
+  ['food-row','thirst-row','stamina-row','temp-row'].forEach(function(id){
+    var el=document.getElementById(id);if(el)el.style.display=hide;
+  });
+}
+// ── Mode de jeu Survie / Créatif ───────────────────────────
+function syncModeButtons(){
+  var crea=(typeof isCreative==='function'&&isCreative());
+  var bs=document.getElementById('s-mode-survival'),bc=document.getElementById('s-mode-creative');
+  if(bs)bs.classList.toggle('active',!crea);
+  if(bc)bc.classList.toggle('active',crea);
+  var hint=document.getElementById('s-mode-hint');
+  if(hint)hint.style.display=crea?'block':'none';
+  var mh=document.getElementById('mode-hud');
+  if(mh)mh.textContent=crea?'✈️ Créatif':'⚔️ Survie';
+}
+function setGameMode(mode){
+  var next=(mode==='creative')?'creative':'survival';
+  var changed=(next!==gameMode);
+  gameMode=next;
+  if(changed){
+    // Dans les deux sens, les jauges repartent au plein (température neutre)
+    player.food=player.maxFood;player.thirst=player.maxThirst;
+    player.stamina=player.maxStamina;player.temp=10;
+    if(typeof _foodTimer!=='undefined')_foodTimer=0;
+    if(typeof _thirstTimer!=='undefined')_thirstTimer=0;
+    if(typeof _tempTimer!=='undefined')_tempTimer=0;
+    if(next==='survival'){
+      // Vol coupé : la gravité reprend, chute normale si on est en l'air
+      if(typeof _flyActive!=='undefined')_flyActive=false;
+      if(typeof _flyFallProtect!=='undefined')_flyFallProtect=false;
+      player.fallVelPeak=0;
+    }
+    var vg=document.getElementById('cold-vignette');
+    if(vg){vg.style.opacity='';vg.classList.remove('active');}
+  }
+  syncModeButtons();updateBars();
+}
 function drawAir(){
   var row=document.getElementById('air-row');if(!row)return;
   var headW=typeof isInWater==='function'&&isInWater(player.pos.x,player.pos.y-0.15,player.pos.z);
@@ -75,7 +115,7 @@ function hurtPlayer(dmg,cause,attacker){if(dmg>0)if(typeof playSoundHurt==='func
 
 // Drain endurance (appelé depuis les actions)
 function drainStamina(amount){
-  if(false)return;
+  if(isCreative())return; // endurance illimitée en créatif
   player.stamina=Math.max(0,player.stamina-amount);updateBars();
 }
 // Régénération endurance au repos
@@ -153,6 +193,7 @@ function openSettings(){
   pr.value=SETTINGS.pixelRatio;document.getElementById('s-pixel-ratio-val').textContent=SETTINGS.pixelRatio+'×';
   var seedEl=document.getElementById('s-seed');
   if(seedEl&&SETTINGS.seed)seedEl.value=SETTINGS.seed;
+  syncModeButtons();
 }
 function closeSettings(){document.getElementById('settings-panel').classList.remove('open');}
 
@@ -195,6 +236,8 @@ function doRespawn(){
   player.hp=player.maxHp;player.food=player.maxFood;player.thirst=player.maxThirst;
   player.stamina=player.maxStamina;player.temp=10;
   player.vel.set(0,0,0);player.fallVelPeak=0;
+  if(typeof _flyActive!=='undefined')_flyActive=false;
+  if(typeof _flyFallProtect!=='undefined')_flyFallProtect=false;
   _foodTimer=0;_thirstTimer=0;_tempTimer=0;_staminaRegenTimer=0;player_poisoned=0;
   player_sick=0;player_sick_intensity=0;player_bleeding=0;
   _deathMarker=null;

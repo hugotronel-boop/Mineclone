@@ -56,7 +56,7 @@ function saveGame(manual){
       // Blocs modifiés (différentiel)
       blocks:_serializeModifiedBlocks(),
       // Mode de jeu
-      mode:'survival',
+      mode:(gameMode==='creative'?'creative':'survival'),
       // Seed
       seed:SEED,
       chests:serializeChests(),
@@ -140,8 +140,14 @@ function loadGame(){
     if(save.worldSpawn&&save.worldSpawn.x!==undefined){_worldSpawn={x:save.worldSpawn.x,y:save.worldSpawn.y,z:save.worldSpawn.z};}
     else if(_worldSpawn.x===null){_worldSpawn={x:player.pos.x,y:player.pos.y,z:player.pos.z};}
 
-    // Restaurer mode
-    if(save.mode)gameMode=save.mode;
+    // Restaurer mode (anciennes sauvegardes sans champ = Survie)
+    gameMode=(save.mode==='creative')?'creative':'survival';
+    if(gameMode==='creative'){
+      player.food=player.maxFood;player.thirst=player.maxThirst;
+      player.stamina=player.maxStamina;player.temp=10;
+    }
+    if(typeof _flyActive!=='undefined')_flyActive=false;
+    if(typeof syncModeButtons==='function')syncModeButtons();
 
     // Restaurer inventaire
     if(save.inv){

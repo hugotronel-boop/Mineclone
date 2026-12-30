@@ -842,7 +842,7 @@ right: 0;
 background: rgba(20,20,20,0.92);
 border-top: 2px solid #555;
 padding: 8px 16px;
-z-index: 91;
+z-index: 96; /* au-dessus des boutons relevés en édition (95) : Sauvegarder/Quitter tapables */
 justify-content: center;
 gap: 12px;
 align-items: center;
@@ -1164,7 +1164,7 @@ display: none;
 position: fixed;
 inset: 0;
 background: rgba(0,0,0,0.75);
-z-index: 10001;
+z-index: 100001; /* au-dessus de l'écran titre (100000) : paramètres du menu accessibles */
 align-items: center;
 justify-content: center;
 }
@@ -1238,6 +1238,9 @@ text-align: right;
 .toggle input:checked+.toggle-slider { background:#66aaff; }
 .toggle input:checked+.toggle-slider::before { transform:translateX(18px); }
 
+.mode-switch { display:flex;flex:1;gap:6px; }
+.mode-switch button { flex:1;padding:10px 4px;font-size:12px;font-family:'Courier New',monospace;font-weight:bold;cursor:pointer;background:#333;color:#aaa;border:2px solid #555;border-radius:4px;touch-action:manipulation; }
+.mode-switch button.active { background:#1a4a6a;color:#cfeaff;border-color:#4af; }
 .settings-actions {
 display: flex;
 gap: 8px;

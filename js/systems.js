@@ -19,6 +19,7 @@ var _gpSprintHeld=false;
 var _gpInteractPressed=false;
 var _gpPrevPressed=false;
 var _gpNextPressed=false;
+var _gpJumpPressed=false,_gpLastJump=0;
 var DEADZONE=0.12;
 
 function _gpAxis(v){return Math.abs(v)<DEADZONE?0:v;}
@@ -68,8 +69,15 @@ function updateGamepad(dt){
     player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch+pitch_delta));
   }
 
-  // ── Croix (0) : sauter ───────────────────────────────
+  // ── Croix (0) : sauter (double-appui = vol en créatif) ──
   jumpHeld=btns[0]&&btns[0].pressed;
+  if(jumpHeld&&!_gpJumpPressed){
+    _gpJumpPressed=true;
+    if(isCreative()){var _nowGp=Date.now();if(_nowGp-_gpLastJump<350){toggleFly();_gpLastJump=0;}else _gpLastJump=_nowGp;}
+  }else if(!jumpHeld)_gpJumpPressed=false;
+  // ── Rond (1) : descendre en vol créatif ─────────────────
+  if(isCreative()&&typeof _flyActive!=='undefined'&&_flyActive)
+    _mobileCrouch=!!(btns[1]&&btns[1].pressed);
 
   // ── R2 (7) : casser bloc (maintenir) ─────────────────
   var r2=btns[7]&&btns[7].pressed;

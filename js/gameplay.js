@@ -300,7 +300,7 @@ function emitNoise(radius,kind){
 }
 function syncCrouchBtn(){
   var el=document.getElementById('btn-crouch');
-  if(el){if(_crouching)el.classList.add('on');else el.classList.remove('on');}
+  if(el){if(_crouching||(isCreative()&&typeof _flyActive!=='undefined'&&_flyActive&&_mobileCrouch))el.classList.add('on');else el.classList.remove('on');}
 }
 function updateEquipHud(){var el=document.getElementById('equip-worn');if(!el)return;var on=EQUIP.chest&&EQUIP.chest.id&&EQUIP.chest.durability>0;el.style.display=on?'flex':'none';if(on){var cv=el.querySelector('canvas');if(cv&&el._id!==EQUIP.chest.id){el._id=EQUIP.chest.id;if(typeof drawBlockIconCanvas==='function')drawBlockIconCanvas(cv,EQUIP.chest.id);}}else el._id=0;}
 function updateStealthHud(){
@@ -961,11 +961,11 @@ function movePlayer(dt){
   if(joystick.active&&(Math.abs(joystick.dx)>0.05||Math.abs(joystick.dy)>0.05)){dir.addScaledVector(fwd,-joystick.dy);dir.addScaledVector(right,joystick.dx);}else if(_jLocked){dir.addScaledVector(fwd,-_jLockedDy);dir.addScaledVector(right,_jLockedDx);}
   if(dir.lengthSq()>0.001)dir.normalize();
   player._moving=dir.lengthSq()>0.001;
-  if(_mobileSprint&&true&&player.stamina<=2)setMobileSprint(false);
-  var wantSprint=((keys['ShiftLeft']||keys['ShiftRight'])||_mobileSprint)&&dir.lengthSq()>0.001&&(false||player.stamina>2);
-  var foodRatio=false?1.0:player.stamina/player.maxStamina,speedFactor=foodRatio>0.7?1.0:foodRatio>0.35?0.75:foodRatio>0.07?0.50:0.30;
+  if(_mobileSprint&&!isCreative()&&player.stamina<=2)setMobileSprint(false);
+  var wantSprint=((keys['ShiftLeft']||keys['ShiftRight'])||_mobileSprint)&&dir.lengthSq()>0.001&&(isCreative()||player.stamina>2);
+  var foodRatio=isCreative()?1.0:player.stamina/player.maxStamina,speedFactor=foodRatio>0.7?1.0:foodRatio>0.35?0.75:foodRatio>0.07?0.50:0.30;
   // Hypothermie → ralentissement progressif
-  if(true&&player.temp<=4){
+  if(!isCreative()&&player.temp<=4){
     var hasClothing=(EQUIP.chest&&EQUIP.chest.id&&EQUIP.chest.durability>0);
     if(!hasClothing) speedFactor*=(player.temp<=2?0.48:0.68);
   }
@@ -977,21 +977,18 @@ function movePlayer(dt){
   syncCrouchBtn();
   var currentSpeed=wantSprint?SPRINT_SPEED*speedFactor:(_crouching?MOVE_SPEED*speedFactor*0.48:MOVE_SPEED*speedFactor);
   if(wantSprint&&dir.lengthSq()>0.001&&true){_sprintDrainTimer+=dt;if(_sprintDrainTimer>=2.0){_sprintDrainTimer=0;drainStamina(1);// Sprint draine aussi la soif légèrement
-    _thirstTimer+=0.8;}}else _sprintDrainTimer=0;
+    if(!isCreative())_thirstTimer+=0.8;}}else _sprintDrainTimer=0;
   var hiW=isInWater(player.pos.x,player.pos.y-0.1,player.pos.z),fiW=isInWater(player.pos.x,player.pos.y-1.4,player.pos.z),inW=hiW||fiW,jp=keys['Space']||jumpHeld;
-  if(false){
-    player.vel.x=dir.x*currentSpeed;player.vel.z=dir.z*currentSpeed;
-    if(_flyActive){if(jp)player.vel.y=8;else if(keys['ShiftLeft']||keys['ShiftRight'])player.vel.y=-8;else player.vel.y*=0.7;}
-    else{player.vel.y+=GRAVITY*dt;if(jp&&player.onGround){player.vel.y=JUMP_FORCE;player.onGround=false;}}
-    var nx3=player.pos.x+player.vel.x*dt,ny3=player.pos.y+player.vel.y*dt,nz3=player.pos.z+player.vel.z*dt;
-    if(!isSolid(nx3,player.pos.y,player.pos.z)&&!isSolid(nx3,player.pos.y+0.5,player.pos.z))player.pos.x=nx3;else player.vel.x=0;
-    player.onGround=false;
-    if(player.vel.y<=0&&isSolid(nx3,ny3-1.72,nz3)){ny3=Math.ceil(ny3-1.72)+1.72;player.vel.y=0;player.onGround=true;if(_flyActive)_flyActive=false;}else if(player.vel.y>0&&isSolid(nx3,ny3+0.2,nz3))player.vel.y=0;else player.pos.y=ny3;
-    if(ny3!==player.pos.y||player.vel.y===0)player.pos.y=ny3;
-    if(!isSolid(player.pos.x,player.pos.y,nz3)&&!isSolid(player.pos.x,player.pos.y+0.5,nz3))player.pos.z=nz3;else player.vel.z=0;
-    return;
-  }
-  if(inW){
+  var flying=isCreative()&&_flyActive;
+  if(flying){
+    // Vol créatif : pas de gravité, hauteur constante sans sauter/accroupi,
+    // collisions normales ci-dessous (murs, plafond, sol conservés)
+    var flySpeed=_mobileSprint?SPRINT_SPEED*1.2:MOVE_SPEED*1.7;
+    player.vel.x=dir.x*flySpeed;player.vel.z=dir.z*flySpeed;
+    var descend=_mobileCrouch||_crouchToggled||keys['ControlLeft']||keys['ControlRight']||keys['ShiftLeft']||keys['ShiftRight'];
+    player.vel.y=jp?8:(descend?-8:0);
+    player.onGround=false;player.coyoteTime=0;player.fallVelPeak=0;_wasInWater=inW;
+  } else if(inW){
     var sprintW=keys['ShiftLeft']||keys['ShiftRight']||(typeof _sprintDrainTimer==='number'&&_sprintDrainTimer>0);
     var SS=currentSpeed*(sprintW?0.72:0.48);
     player.vel.x=dir.x*SS;player.vel.z=dir.z*SS;
@@ -1020,7 +1017,7 @@ function movePlayer(dt){
   var canX=true,canZ=true,yF=player.pos.y-1.62,yW=player.pos.y-0.9-_crouchY*0.4,yH=player.pos.y-0.1-_crouchY;
   for(var pi=0;pi<pts.length;pi++)if(isSolid(nx+pts[pi][0],yF,player.pos.z+pts[pi][1])||isSolid(nx+pts[pi][0],yW,player.pos.z+pts[pi][1])||isSolid(nx+pts[pi][0],yH,player.pos.z+pts[pi][1])){canX=false;break;}
   for(var pi2=0;pi2<pts.length;pi2++)if(isSolid(player.pos.x+pts[pi2][0],yF,nz+pts[pi2][1])||isSolid(player.pos.x+pts[pi2][0],yW,nz+pts[pi2][1])||isSolid(player.pos.x+pts[pi2][0],yH,nz+pts[pi2][1])){canZ=false;break;}
-  if((!canX||!canZ)&&player.onGround){
+  if((!canX||!canZ)&&player.onGround&&!flying){
     var feet0=player.pos.y-1.72;
     if(!canX){
       var upX=walkUpSurface(nx,player.pos.z,feet0);
@@ -1034,7 +1031,7 @@ function movePlayer(dt){
   if(canX)player.pos.x=nx;else player.vel.x=0;if(canZ)player.pos.z=nz;else player.vel.z=0;
   var onStair=false;
   var follow=stairStepY(player.pos.x,player.pos.z,player.pos.y-1.72);
-  if(follow!==null){
+  if(follow!==null&&!flying){
     var dyS=follow-(player.pos.y-1.72);
     if(dyS>-0.2&&dyS<=0.55){
       player.pos.y+=(follow+1.72-player.pos.y)*Math.min(1,dt*22);
@@ -1050,9 +1047,14 @@ function movePlayer(dt){
   if(canY)player.pos.y=ny;
   else {
     player.vel.y=0;
-    if(player.onGround){
+    if(player.onGround&&!flying){
       var stand=walkUpSurface(player.pos.x,player.pos.z,player.pos.y-1.72);
       if(stand!==null)player.pos.y=stand+1.72;
+    }
+    if(flying&&player.onGround){
+      // Contact sol en descente : le vol se coupe (façon Minecraft mobile)
+      _flyActive=false;_flyFallProtect=false;
+      _mobileCrouch=false;_crouchToggled=false;syncCrouchBtn();
     }
   }
 }
@@ -1082,11 +1084,20 @@ function updateChunks(){
 
 // ── Controls ───────────────────────────────────────────────
 var keys={},mouseLocked=false,gameStarted=false,jumpHeld=false,_flyActive=false,_lastSpaceTime=0;
+var _flyFallProtect=false; // atterrissage depuis le vol : pas de dégâts de chute
+function toggleFly(){
+  if(!isCreative())return;
+  _flyActive=!_flyActive;
+  _mobileCrouch=false;_crouchToggled=false;syncCrouchBtn();
+  player.vel.y=0;player.fallVelPeak=0;
+  _flyFallProtect=!_flyActive;
+  if(_flyActive)player.onGround=false;
+}
 var _mouseRightDown=false,_lastMouseX=-1,_lastMouseY=-1,_trackingActive=false;
 var _wLastTap=0;
 function setTracking(on){_trackingActive=on;_lastMouseX=-1;_lastMouseY=-1;document.getElementById('canvas').style.cursor=on?'none':'default';document.getElementById('tracking-hint').style.display=on?'none':'block';}
 document.addEventListener('keydown',function(e){keys[e.code]=true;if(_sleeping){e.preventDefault();return;}if(e.code==='KeyC'&&gameStarted){_crouchToggled=!_crouchToggled;_mobileCrouch=_crouchToggled;}
-  if(e.code==='KeyE'&&gameStarted)toggleInventory();if(e.code==='Escape'&&invOpen)closeInventory();if(e.code==='Escape'&&!invOpen&&_trackingActive){setTracking(false);document.getElementById('tracking-hint').style.display='block';}if(e.code==='Space'){if(_mountedRaft){dismountRaft();return;}jumpHeld=true;if(false){var now3=Date.now();if(now3-_lastSpaceTime<300){_flyActive=!_flyActive;if(!_flyActive)player.vel.y=0;}_lastSpaceTime=now3;}}if(!invOpen){for(var i=0;i<9;i++)if(e.code==='Digit'+(i+1))selectSlot(i);if(e.code==='KeyF'&&gameStarted){performUseAction();}if(e.code==='KeyW'&&gameStarted){var now2=Date.now();if(now2-_wLastTap<300)setMobileSprint(!_mobileSprint);_wLastTap=now2;}}});
+  if(e.code==='KeyE'&&gameStarted)toggleInventory();if(e.code==='Escape'&&invOpen)closeInventory();if(e.code==='Escape'&&!invOpen&&_trackingActive){setTracking(false);document.getElementById('tracking-hint').style.display='block';}if(e.code==='Space'){if(_mountedRaft){dismountRaft();return;}jumpHeld=true;if(isCreative()&&!e.repeat){var now3=e.timeStamp||Date.now();if(now3-_lastSpaceTime<350){toggleFly();_lastSpaceTime=0;}else _lastSpaceTime=now3;}}if(!invOpen){for(var i=0;i<9;i++)if(e.code==='Digit'+(i+1))selectSlot(i);if(e.code==='KeyF'&&gameStarted){performUseAction();}if(e.code==='KeyW'&&gameStarted){var now2=Date.now();if(now2-_wLastTap<300)setMobileSprint(!_mobileSprint);_wLastTap=now2;}}});
 document.addEventListener('keyup',function(e){keys[e.code]=false;if(e.code==='Space')jumpHeld=false;});
 document.addEventListener('mousemove',function(e){if(invOpen||lootModalOpen)return;if(mouseLocked){var _s=SETTINGS.sensitivity*0.002;player.yaw-=e.movementX*_s;var _py=(SETTINGS.invertY?-1:1)*e.movementY*_s;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch+_py));}else if(_mouseRightDown&&gameStarted&&!isMobile){var dx=e.clientX-_lastMouseX,dy=e.clientY-_lastMouseY;var _s2=SETTINGS.sensitivity*0.003;player.yaw-=dx*_s2;var _py2=(SETTINGS.invertY?1:-1)*dy*_s2;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch+_py2));_lastMouseX=e.clientX;_lastMouseY=e.clientY;}});
 document.addEventListener('contextmenu',function(e){if(!invOpen)e.preventDefault();});
@@ -1174,7 +1185,7 @@ function setJoyLock(on){_jLocked=on;var btn=document.getElementById('btn-lock');
 document.getElementById('btn-lock').addEventListener('pointerdown',function(e){e.stopPropagation();setJoyLock(!_jLocked);});
 function setMobileSprint(on){_mobileSprint=on;jBase.style.borderColor=on?'rgba(255,180,0,0.8)':'rgba(255,255,255,0.25)';jBase.style.background=on?'rgba(255,150,0,0.15)':'rgba(255,255,255,0.1)';}
 function endJoy(){joystick.active=false;if(!_jLocked){joystick.dx=0;joystick.dy=0;jKnob.style.transform='translate(-50%,-50%)';document.getElementById('btn-lock').style.display='none';}}
-jZone.addEventListener('touchstart',function(e){if(!gameStarted)return;e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti];if(!joystick.active){var now=Date.now();if(now-_jLastTap<300)setMobileSprint(!_mobileSprint);_jLastTap=now;if(_jLocked){setJoyLock(false);return;}joystick.active=true;joystick.id=t.identifier;jBR=jBase.getBoundingClientRect();joystick.bx=jBR.left+jBR.width/2;joystick.by=jBR.top+jBR.height/2;}}},{passive:false});
+jZone.addEventListener('touchstart',function(e){if(!gameStarted)return;e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti];if(!joystick.active){var now=e.timeStamp||Date.now();if(now-_jLastTap<300)setMobileSprint(!_mobileSprint);_jLastTap=now;if(_jLocked){setJoyLock(false);return;}joystick.active=true;joystick.id=t.identifier;jBR=jBase.getBoundingClientRect();joystick.bx=jBR.left+jBR.width/2;joystick.by=jBR.top+jBR.height/2;}}},{passive:false});
 jZone.addEventListener('touchmove',function(e){e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti];if(t.identifier===joystick.id){var dx=t.clientX-joystick.bx,dy=t.clientY-joystick.by,dist=Math.sqrt(dx*dx+dy*dy),max=40;if(dist>max){dx=dx/dist*max;dy=dy/dist*max;}joystick.dx=dx/max;joystick.dy=dy/max;jKnob.style.transform='translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px))';var lb=document.getElementById('btn-lock');if(!_jLocked)lb.style.display='flex';}}},{passive:false});
 jZone.addEventListener('touchend',endJoy,{passive:false});jZone.addEventListener('touchcancel',endJoy,{passive:false});
 var camTouches={},camZone=document.getElementById('camera-zone');
@@ -1196,8 +1207,10 @@ document.addEventListener('mousedown',function(e){if(!gameStarted)return;if(invO
     performUseAction();}}});
 document.addEventListener('mouseup',function(e){if(e.button===0)stopBreaking();if(e.button===2){_mouseRightDown=false;if(_slingActive)slingRelease();else if(_bowActive)bowRelease();}});
 var _lastJumpTap=0;
-document.getElementById('btn-crouch').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;_mobileCrouch=!_mobileCrouch;_crouchToggled=_mobileCrouch;syncCrouchBtn();});
-document.getElementById('btn-jump').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;if(_mountedRaft){dismountRaft();return;}jumpHeld=true;player.jumpBuffer=0.2;if(false){var now4=Date.now();if(now4-_lastJumpTap<300){_flyActive=!_flyActive;if(!_flyActive)player.vel.y=0;}_lastJumpTap=now4;}});
+document.getElementById('btn-crouch').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;if(isCreative()&&_flyActive){_mobileCrouch=true;_crouchToggled=false;}else{_mobileCrouch=!_mobileCrouch;_crouchToggled=_mobileCrouch;}syncCrouchBtn();});
+document.getElementById('btn-crouch').addEventListener('pointerup',function(){if(isCreative()&&_flyActive){_mobileCrouch=false;syncCrouchBtn();}});
+document.getElementById('btn-crouch').addEventListener('pointercancel',function(){if(isCreative()&&_flyActive){_mobileCrouch=false;syncCrouchBtn();}});
+document.getElementById('btn-jump').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;if(_mountedRaft){dismountRaft();return;}jumpHeld=true;player.jumpBuffer=0.2;if(isCreative()){var now4=e.timeStamp||Date.now();if(now4-_lastJumpTap<350){toggleFly();_lastJumpTap=0;}else _lastJumpTap=now4;}});
 document.getElementById('btn-jump').addEventListener('pointerup',function(){jumpHeld=false;});
 document.getElementById('btn-jump').addEventListener('pointercancel',function(){jumpHeld=false;});
 document.getElementById('btn-break').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;if(e.pointerType==='touch')camTouches[e.pointerId]={x:e.clientX,y:e.clientY};performBreakAction();});
@@ -1223,12 +1236,14 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 
 // ── Start / Pause ──────────────────────────────────────────
 
-// mode créatif supprimé
+// Mode de jeu : switch Survie/Créatif dans les paramètres (setGameMode, player.js)
 // ── Events paramètres ───────────────────────────────────────
 (function(){
   var bso=document.getElementById('btn-settings-open');if(bso)bso.addEventListener('pointerdown',function(e){e.stopPropagation();openSettings();});
   var bsc=document.getElementById('btn-settings-close');if(bsc)bsc.addEventListener('pointerdown',function(e){e.stopPropagation();closeSettings();});
   var bsh=document.getElementById('btn-settings-hud');if(bsh)bsh.addEventListener('pointerdown',function(e){e.stopPropagation();openSettings();});
+  var bms=document.getElementById('s-mode-survival');if(bms)bms.addEventListener('pointerdown',function(e){e.stopPropagation();setGameMode('survival');});
+  var bmc=document.getElementById('s-mode-creative');if(bmc)bmc.addEventListener('pointerdown',function(e){e.stopPropagation();setGameMode('creative');});
   // Sauvegarder depuis les paramètres
   var bssave=document.getElementById('btn-settings-save');
   if(bssave)bssave.addEventListener('pointerdown',function(e){

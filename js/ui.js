@@ -119,7 +119,7 @@ function _hudResetActions(){
 }
 
 function _hudStop(e){
-  e.preventDefault();e.stopPropagation();
+  if(e.cancelable)e.preventDefault();e.stopPropagation();
   if(e.stopImmediatePropagation)e.stopImmediatePropagation();
 }
 
@@ -184,7 +184,7 @@ function enterHudEdit(){
     if(!el)continue;
     el.classList.add('hud-draggable');
     el.style.pointerEvents='all';
-    // Au-dessus de l'overlay (90) et de la barre d'édition (91), sinon
+    // Au-dessus de l'overlay (90), sous la barre d'édition (96), sinon
     // les flèches ◄►, recouvertes par la barre, sont indéplaçables.
     if(el._hudPrevZ===undefined)el._hudPrevZ=el.style.zIndex;
     if(getComputedStyle(el).position==='static')el.style.position='relative';
@@ -936,7 +936,7 @@ function animate(now){
   var pIcon={day:'☀️',dusk:'🌅',night:'🌙',dawn:'🌄'},minLeft=Math.ceil((DAY_CYCLE_TOTAL-dayTime)/60);
   document.getElementById('daytime-hud').textContent=pIcon[phase]+' '+minLeft+'min';
   document.getElementById('weather-hud').textContent=true?getWeatherIcon():'';
-  document.getElementById('mode-hud').textContent=false?'✈️ Créatif':'⚔️ Survie';
+  document.getElementById('mode-hud').textContent=isCreative()?'✈️ Créatif':'⚔️ Survie';
   if(!invOpen){var _look=raycast();if(typeof refreshPlaceBtn==='function')refreshPlaceBtn(_look);}
   
   orientDrops();

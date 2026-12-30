@@ -568,7 +568,18 @@ var _tempTimer=0;
 var _sleepTimer=0;   // fatigue qui pèse sur l'endurance
 
 function updateSurvival(dt){
-  if(false)return;
+  var creative=isCreative();
+  if(creative){
+    // Faim/soif/endurance figées au plein, température neutre : aucun effet
+    // lié. Le reste (air, poison, saignement...) suit les règles normales.
+    if(player.food!==player.maxFood||player.thirst!==player.maxThirst||player.stamina!==player.maxStamina||player.temp!==10){
+      player.food=player.maxFood;player.thirst=player.maxThirst;
+      player.stamina=player.maxStamina;player.temp=10;updateBars();
+    }
+    _foodTimer=0;_thirstTimer=0;_tempTimer=0;
+    var _cv=document.getElementById('cold-vignette');
+    if(_cv){_cv.style.opacity='';_cv.classList.remove('active');}
+  }
   var headWater=isInWater(player.pos.x,player.pos.y-0.15,player.pos.z);
   if(headWater){
     player.air=Math.max(0,player.air-dt*(player.maxAir/15));
@@ -591,14 +602,18 @@ function updateSurvival(dt){
   var isHot=(player.temp>=12);
   var wx=getWeatherMods();
 
-  // Faim : plus vite si froid ou pluie
-  _foodTimer+=dt*(isCold?1.8:wx.rain?1.3:1.0);
-  if(_foodTimer>=30){_foodTimer=0;if(player.food>0){player.food=Math.max(0,player.food-1);updateBars();}else hurtPlayer(1,'Vous êtes mort de faim.');}
+  // Faim : plus vite si froid ou pluie (jamais en créatif)
+  if(!creative){
+    _foodTimer+=dt*(isCold?1.8:wx.rain?1.3:1.0);
+    if(_foodTimer>=30){_foodTimer=0;if(player.food>0){player.food=Math.max(0,player.food-1);updateBars();}else hurtPlayer(1,'Vous êtes mort de faim.');}
+  }
 
-  // Soif : plus vite si chaud/sprint ; récupérable sous la pluie
-  _thirstTimer+=dt*(isHot?2.0:isRunning?1.5:1.0);
-  if(_thirstTimer>=18){_thirstTimer=0;if(player.thirst>0){player.thirst=Math.max(0,player.thirst-1);updateBars();}
-    else{player.stamina=Math.max(0,player.stamina-1);hurtPlayer(1,'Vous êtes mort de soif.');updateBars();}}
+  // Soif : plus vite si chaud/sprint ; récupérable sous la pluie (jamais en créatif)
+  if(!creative){
+    _thirstTimer+=dt*(isHot?2.0:isRunning?1.5:1.0);
+    if(_thirstTimer>=18){_thirstTimer=0;if(player.thirst>0){player.thirst=Math.max(0,player.thirst-1);updateBars();}
+      else{player.stamina=Math.max(0,player.stamina-1);hurtPlayer(1,'Vous êtes mort de soif.');updateBars();}}
+  }
   if(wx.rain&&_rainIntensity>0.6){
     for(var ri=0;ri<9;ri++){
       if((INV[ri].id===ITEM_CANTEEN||INV[ri].id===ITEM_BOWL)&&INV[ri].qty>0&&Math.random()<dt*0.008){
@@ -611,7 +626,8 @@ function updateSurvival(dt){
     }
   }
 
-  // ── Température & Hypothermie ─────────────────────────────
+  // ── Température & Hypothermie (survie seulement) ──────────
+  if(!creative){
   var biome=getBiome(Math.floor(player.pos.x),Math.floor(player.pos.z));
 
   // Température cible selon environnement
@@ -706,13 +722,14 @@ function updateSurvival(dt){
     }
   }
 
+  } // fin température/hypothermie survie
   // ── Ralentissement (speed mult appliqué dans movePlayer via player.temp) ─
   // movePlayer lit player.temp pour le facteur de vitesse (voir plus bas)
 
-  if(player.food>=player.maxFood&&player.hp<player.maxHp){player.hp=Math.min(player.maxHp,player.hp+dt*0.05);updateBars();}
+  if(!creative&&player.food>=player.maxFood&&player.hp<player.maxHp){player.hp=Math.min(player.maxHp,player.hp+dt*0.05);updateBars();}
 
   if(!player.onGround&&player.vel.y<player.fallVelPeak)player.fallVelPeak=player.vel.y;
-  if(player.onGround&&!player.wasOnGround){var impact=-player.fallVelPeak;if(impact>12.25){var eb=Math.floor((impact-12.25)/2.5);hurtPlayer((eb+1)*2,'Vous avez chuté de trop haut.');drainStamina(3);showPopup('💥 Chute!',player.pos.clone().add(new THREE.Vector3(0,1,0)));}player.fallVelPeak=0;}
+  if(player.onGround&&!player.wasOnGround){var impact=-player.fallVelPeak;if(impact>12.25&&!creative&&!(typeof _flyFallProtect!=='undefined'&&_flyFallProtect)){var eb=Math.floor((impact-12.25)/2.5);hurtPlayer((eb+1)*2,'Vous avez chuté de trop haut.');drainStamina(3);showPopup('💥 Chute!',player.pos.clone().add(new THREE.Vector3(0,1,0)));}player.fallVelPeak=0;if(typeof _flyFallProtect!=='undefined')_flyFallProtect=false;}
   player.wasOnGround=player.onGround;
 
   // Empoisonnement
