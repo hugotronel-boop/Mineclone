@@ -42,775 +42,504 @@ var MOB_DEF={
   wolfpack:{color:0x555555,legColor:0x333333,eyeColor:0xff4400,w:0.7,h:0.75,d:1.2,legH:0.4,label:'Loup sauvage',hp:10,speed:3.5,dmg:3,aggro:14,drops:[{id:ITEM_FUR,qty:1}],tameable:false,hostile:true,bleed:true}
 };
 
-// ── Textures animaux (canvas 16x16) ────────────────────────
-var ANIMAL_TEX={};
-function makeAnimalTex(drawFn){
-  var cv=document.createElement('canvas');cv.width=cv.height=16;drawFn(cv.getContext('2d'));
-  return new THREE.CanvasTexture(cv);
-}
-function getAnimalTex(type){
-  if(ANIMAL_TEX[type])return ANIMAL_TEX[type];
-  var t={};
-  var fns={
-    cow:function(ctx){
-      // Corps : taches noires sur blanc/beige
-      ctx.fillStyle='#e8d8a0';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#222';
-      ctx.fillRect(0,0,7,6);ctx.fillRect(10,2,6,5);ctx.fillRect(3,10,5,6);ctx.fillRect(11,9,5,7);
-      ctx.fillStyle='#f0e0b0';ctx.fillRect(1,1,5,4);ctx.fillRect(11,3,4,3);
-    },
-    cowLeg:function(ctx){ctx.fillStyle='#c8b888';ctx.fillRect(0,0,16,16);ctx.fillStyle='#222';ctx.fillRect(0,12,16,4);ctx.fillRect(6,0,4,16);},
-    cowHead:function(ctx){
-      ctx.fillStyle='#e8d8a0';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#222';ctx.fillRect(0,0,5,5);ctx.fillRect(11,2,5,4);
-      // Museau rose
-      ctx.fillStyle='#f0b0a0';ctx.fillRect(4,10,8,5);
-      ctx.fillStyle='#cc8880';ctx.fillRect(5,12,2,2);ctx.fillRect(9,12,2,2);
-    },
-    sheep:function(ctx){
-      // Laine blanche avec texture bouclée
-      ctx.fillStyle='#e8e8e8';ctx.fillRect(0,0,16,16);
-      for(var i=0;i<16;i+=4)for(var j=0;j<16;j+=4){
-        ctx.fillStyle=((i+j)%8===0)?'#d0d0d0':'#f0f0f0';
-        ctx.beginPath();ctx.arc(i+2,j+2,2,0,Math.PI*2);ctx.fill();
-      }
-    },
-    sheepLeg:function(ctx){ctx.fillStyle='#888866';ctx.fillRect(0,0,16,16);ctx.fillStyle='#666644';ctx.fillRect(3,0,4,16);ctx.fillRect(9,0,4,16);},
-    sheepHead:function(ctx){
-      ctx.fillStyle='#ddd';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#aaa';ctx.fillRect(0,0,16,6);// museau
-      ctx.fillStyle='#000';ctx.fillRect(3,2,3,3);ctx.fillRect(10,2,3,3);// yeux
-      ctx.fillStyle='#e8c0b8';ctx.fillRect(5,9,6,5);// museau rose
-      ctx.fillStyle='#c09090';ctx.fillRect(6,11,2,2);ctx.fillRect(9,11,2,2);
-    },
-    wolf:function(ctx){
-      ctx.fillStyle='#888888';ctx.fillRect(0,0,16,16);
-      // Motif pelage : variations grises
-      ctx.fillStyle='#666';ctx.fillRect(0,0,8,4);ctx.fillRect(8,4,8,4);ctx.fillRect(0,8,8,4);ctx.fillRect(8,12,8,4);
-      ctx.fillStyle='#aaa';ctx.fillRect(2,6,3,3);ctx.fillRect(10,2,3,3);ctx.fillRect(6,10,4,3);
-      // Ventre clair
-      ctx.fillStyle='#c0c0b0';ctx.fillRect(4,12,8,4);
-    },
-    wolfLeg:function(ctx){ctx.fillStyle='#666';ctx.fillRect(0,0,16,16);ctx.fillStyle='#888';ctx.fillRect(3,0,4,10);ctx.fillRect(9,0,4,10);ctx.fillStyle='#444';ctx.fillRect(0,10,16,6);},
-    wolfHead:function(ctx){
-      ctx.fillStyle='#888';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#aaa';ctx.fillRect(2,2,12,8);// museau clair
-      ctx.fillStyle='#ffdd00';ctx.fillRect(3,3,3,3);ctx.fillRect(10,3,3,3);// yeux jaunes
-      ctx.fillStyle='#222';ctx.fillRect(4,4,1,1);ctx.fillRect(11,4,1,1);// pupilles
-      ctx.fillStyle='#c8b8a0';ctx.fillRect(4,11,8,4);// museau beige
-      ctx.fillStyle='#cc2222';ctx.fillRect(6,13,4,2);// gueule
-    },
-    wolfpack:function(ctx){// Loup sauvage plus sombre
-      ctx.fillStyle='#555';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#333';ctx.fillRect(0,0,7,5);ctx.fillRect(9,4,7,5);ctx.fillRect(0,9,6,7);ctx.fillRect(10,10,6,6);
-      ctx.fillStyle='#777';ctx.fillRect(3,7,3,3);ctx.fillRect(10,3,3,3);
-      ctx.fillStyle='#ff2200';ctx.fillRect(6,5,4,2);// cicatrice rouge
-    },
-    wolfpackHead:function(ctx){
-      ctx.fillStyle='#3a3a3a';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#222';ctx.fillRect(0,0,16,5);
-      ctx.fillStyle='#ff3300';ctx.fillRect(2,4,5,4);ctx.fillRect(9,4,5,4);
-      ctx.fillStyle='#ffaa00';ctx.fillRect(3,5,2,2);ctx.fillRect(10,5,2,2);
-      ctx.fillStyle='#111';ctx.fillRect(4,6,1,1);ctx.fillRect(11,6,1,1);
-      ctx.fillStyle='#aa2200';ctx.fillRect(1,2,6,1); // cicatrice
-      ctx.fillStyle='#c8b090';ctx.fillRect(4,10,8,5);
-      ctx.fillStyle='#7a2010';ctx.fillRect(5,12,6,3);
-      ctx.fillStyle='#f0e8d0';ctx.fillRect(5,11,1,3);ctx.fillRect(7,11,1,3);ctx.fillRect(9,11,1,3);
-    },
-    wolfpackLeg:function(ctx){ctx.fillStyle='#333';ctx.fillRect(0,0,16,16);ctx.fillStyle='#222';ctx.fillRect(0,10,16,6);ctx.fillStyle='#555';ctx.fillRect(4,0,3,10);},
-    rabbit:function(ctx){
-      ctx.fillStyle='#c8a870';ctx.fillRect(0,0,16,16);
-      // Fourrure douce : variations
-      ctx.fillStyle='#a88050';
-      ctx.fillRect(0,0,5,5);ctx.fillRect(11,3,5,5);ctx.fillRect(2,11,5,5);ctx.fillRect(10,12,6,4);
-      ctx.fillStyle='#e0c090';ctx.fillRect(4,4,8,8);// ventre clair
-    },
-    rabbitHead:function(ctx){
-      ctx.fillStyle='#c8a870';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#e0c090';ctx.fillRect(3,8,10,6);// museau
-      ctx.fillStyle='#ff6060';ctx.fillRect(5,4,2,2);ctx.fillRect(9,4,2,2);// yeux roses
-      ctx.fillStyle='#cc8080';ctx.fillRect(7,10,2,2);// nez
-    },
-    rabbitEar:function(ctx){
-      ctx.fillStyle='#c8a870';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#f0a0a0';ctx.fillRect(4,0,8,14);// intérieur rose
-    },
-    deer:function(ctx){
-      ctx.fillStyle='#c07838';ctx.fillRect(0,0,16,16);
-      // Taches blanches caractéristiques
-      ctx.fillStyle='#e8c878';
-      ctx.fillRect(2,2,3,3);ctx.fillRect(10,3,3,3);ctx.fillRect(4,8,3,3);ctx.fillRect(11,9,3,3);ctx.fillRect(7,13,4,3);
-      ctx.fillStyle='#f0e0c0';ctx.fillRect(5,5,6,5);// ventre
-    },
-    deerLeg:function(ctx){ctx.fillStyle='#906028';ctx.fillRect(0,0,16,16);ctx.fillStyle='#c07838';ctx.fillRect(3,0,4,10);ctx.fillRect(9,0,4,10);ctx.fillStyle='#181008';ctx.fillRect(0,12,16,4);},
-    deerHead:function(ctx){
-      ctx.fillStyle='#c07838';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#f0e0c0';ctx.fillRect(4,10,8,5);// museau clair
-      ctx.fillStyle='#201000';ctx.fillRect(4,4,3,3);ctx.fillRect(9,4,3,3);// yeux
-      ctx.fillStyle='#222';ctx.fillRect(5,5,1,1);ctx.fillRect(10,5,1,1);// pupilles
-      ctx.fillStyle='#e08070';ctx.fillRect(6,12,4,2);// truffe
-    },
-    chicken:function(ctx){
-      ctx.fillStyle='#f8f0d0';ctx.fillRect(0,0,16,16);
-      // Plumes : stries légères
-      for(var i=0;i<8;i++){ctx.fillStyle='rgba(200,180,100,0.3)';ctx.fillRect(i*2,0,1,16);}
-      ctx.fillStyle='#e8d8b0';ctx.fillRect(0,10,16,6);// ventre
-    },
-    chickenHead:function(ctx){
-      ctx.fillStyle='#f8f0d0';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#ff8800';ctx.fillRect(3,8,10,6);// bec
-      ctx.fillStyle='#ff2200';ctx.fillRect(5,4,6,4);// crête
-      ctx.fillStyle='#ff4400';ctx.fillRect(4,3,8,3);
-      ctx.fillStyle='#111';ctx.fillRect(4,6,3,3);ctx.fillRect(9,6,3,3);// yeux
-      ctx.fillStyle='#ffaa00';ctx.fillRect(5,9,6,3);// bec détail
-    },
-    boar:function(ctx){
-      ctx.fillStyle='#604838';ctx.fillRect(0,0,16,16);
-      // Pelage rêche : taches sombres
-      ctx.fillStyle='#402818';
-      ctx.fillRect(0,0,6,5);ctx.fillRect(10,2,6,6);ctx.fillRect(2,10,5,6);ctx.fillRect(11,11,5,5);
-      // Dos plus sombre (crinière)
-      ctx.fillStyle='#281408';ctx.fillRect(0,0,16,4);
-      // Ventre plus clair
-      ctx.fillStyle='#806050';ctx.fillRect(4,12,8,4);
-    },
-    boarHead:function(ctx){
-      ctx.fillStyle='#604838';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#402818';ctx.fillRect(0,0,16,4);// front sombre
-      ctx.fillStyle='#ff2000';ctx.fillRect(3,4,3,3);ctx.fillRect(10,4,3,3);// yeux rouges
-      ctx.fillStyle='#808080';ctx.fillRect(4,12,8,4);// groin
-      ctx.fillStyle='#505050';ctx.fillRect(5,13,2,2);ctx.fillRect(9,13,2,2);// narines
-      // Défenses
-      ctx.fillStyle='#f0e8b0';ctx.fillRect(2,13,3,2);ctx.fillRect(11,13,3,2);
-    },
-    // ── MUTANT : peau pustuleuse, bras asymétrique ──────────
-    mutant:function(ctx){
-      // Peau verte malsaine avec veines
-      ctx.fillStyle='#3d6a2a';ctx.fillRect(0,0,16,16);
-      // Zones nécrosées
-      ctx.fillStyle='#1a3a0a';ctx.fillRect(0,0,7,7);ctx.fillRect(9,8,7,8);
-      ctx.fillStyle='#5a8a30';ctx.fillRect(3,3,5,5);ctx.fillRect(10,1,5,5);
-      // Pustules jaune-vert
-      ctx.fillStyle='#aacc20';ctx.fillRect(1,9,3,3);ctx.fillRect(8,2,2,2);ctx.fillRect(12,11,3,3);ctx.fillRect(5,13,2,2);
-      ctx.fillStyle='#ccee40';ctx.fillRect(2,10,1,1);ctx.fillRect(13,12,1,1);
-      // Veines sombres
-      ctx.fillStyle='#0a2a05';ctx.fillRect(6,0,1,16);ctx.fillRect(11,6,1,8);
-      // Chair exposée
-      ctx.fillStyle='#c06040';ctx.fillRect(4,7,3,2);
-    },
-    mutantHead:function(ctx){
-      ctx.fillStyle='#3d6a2a';ctx.fillRect(0,0,16,16);
-      // Crâne déformé (asymétrique)
-      ctx.fillStyle='#1a3a0a';ctx.fillRect(0,0,8,6);
-      ctx.fillStyle='#5a8a30';ctx.fillRect(8,0,8,4);
-      // Oeil gauche (rouge, grand) / droit (petit)
-      ctx.fillStyle='#ff2200';ctx.fillRect(2,5,5,5);
-      ctx.fillStyle='#cc0000';ctx.fillRect(3,6,3,3);
-      ctx.fillStyle='#ff4400';ctx.fillRect(10,6,4,3);
-      // Bouche déchirée
-      ctx.fillStyle='#cc0000';ctx.fillRect(3,12,10,3);
-      ctx.fillStyle='#f0f0e0';ctx.fillRect(4,12,2,2);ctx.fillRect(7,12,2,2);ctx.fillRect(11,12,2,2);// dents
-      // Pustule front
-      ctx.fillStyle='#aacc20';ctx.fillRect(11,1,3,3);ctx.fillRect(12,2,1,1);
-    },
-    mutantLeg:function(ctx){
-      ctx.fillStyle='#3d6a2a';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#1a3a0a';ctx.fillRect(0,0,7,16);
-      ctx.fillStyle='#5a8a30';ctx.fillRect(8,0,8,10);
-      ctx.fillStyle='#aacc20';ctx.fillRect(2,6,3,3);ctx.fillRect(10,12,3,3);
-    },
-    // ── GUERRIER : armure bois/os, heaume, torse large ───
-    guerrier:function(ctx){
-      // Armure composée (os + cuir + terre)
-      ctx.fillStyle='#6a3a18';ctx.fillRect(0,0,16,16);
-      // Plaques d'os sur le torse
-      ctx.fillStyle='#d8c898';ctx.fillRect(1,1,6,7);ctx.fillRect(9,1,6,7);ctx.fillRect(1,9,6,6);ctx.fillRect(9,9,6,6);
-      ctx.fillStyle='#b8a878';ctx.fillRect(2,2,4,5);ctx.fillRect(10,2,4,5);ctx.fillRect(2,10,4,4);ctx.fillRect(10,10,4,4);
-      // Jointures cuir sombre
-      ctx.fillStyle='#3a1a08';ctx.fillRect(7,0,2,16);ctx.fillRect(0,7,16,2);
-      // Ligatures
-      ctx.fillStyle='#8a5a28';ctx.fillRect(0,3,2,2);ctx.fillRect(14,3,2,2);ctx.fillRect(0,11,2,2);ctx.fillRect(14,11,2,2);
-      // Tache de sang séché
-      ctx.fillStyle='#550010';ctx.fillRect(3,4,2,3);
-    },
-    guerrierHead:function(ctx){
-      // Heaume fait de crânes et os
-      ctx.fillStyle='#d0c090';ctx.fillRect(0,0,16,16);
-      // Structure heaume
-      ctx.fillStyle='#a09060';ctx.fillRect(0,0,16,5);ctx.fillRect(0,12,16,4);
-      ctx.fillStyle='#c0a870';ctx.fillRect(1,1,14,3);
-      // Fente pour les yeux (orange brillant)
-      ctx.fillStyle='#222';ctx.fillRect(1,5,14,4);
-      ctx.fillStyle='#ff6600';ctx.fillRect(2,6,5,2);ctx.fillRect(9,6,5,2);
-      ctx.fillStyle='#ffaa00';ctx.fillRect(3,6,3,1);ctx.fillRect(10,6,3,1);
-      // Déco crâne sur le front
-      ctx.fillStyle='#1a1a1a';ctx.fillRect(6,0,4,4);
-      ctx.fillStyle='#f0e8d0';ctx.fillRect(7,1,2,2);
-      // Cicatrice
-      ctx.fillStyle='#aa2200';ctx.fillRect(4,9,1,5);ctx.fillRect(5,10,1,3);
-    },
-    guerrierLeg:function(ctx){
-      ctx.fillStyle='#6a3a18';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#d8c898';ctx.fillRect(1,0,6,9);ctx.fillRect(9,0,6,9);
-      ctx.fillStyle='#b8a878';ctx.fillRect(2,1,4,7);ctx.fillRect(10,1,4,7);
-      ctx.fillStyle='#3a1a08';ctx.fillRect(0,9,16,7);
-      ctx.fillStyle='#8a5a28';ctx.fillRect(0,8,16,2);
-    },
-    // ── RÔDEUR : tenue de camouflage, silhouette basse ───
-    rodeur:function(ctx){
-      // Tenue déchirée sombre, bandes de camouflage
-      ctx.fillStyle='#1e1e2e';ctx.fillRect(0,0,16,16);
-      // Bandes camouflage
-      ctx.fillStyle='#2a2a3e';ctx.fillRect(0,2,16,3);ctx.fillRect(0,9,16,3);
-      ctx.fillStyle='#141420';ctx.fillRect(0,5,16,4);ctx.fillRect(0,12,16,4);
-      // Détails chiffons
-      ctx.fillStyle='#3a3a50';ctx.fillRect(1,0,3,2);ctx.fillRect(12,3,3,2);ctx.fillRect(2,14,4,2);
-      // Reflets téal caractéristiques
-      ctx.fillStyle='#006655';ctx.fillRect(7,0,2,16);// bande centrale
-      ctx.fillStyle='#004444';ctx.fillRect(0,7,16,2);// bande horizontale
-      // Taches luminescentes
-      ctx.fillStyle='#00ffcc';ctx.fillRect(6,6,1,1);ctx.fillRect(9,6,1,1);ctx.fillRect(6,9,1,1);ctx.fillRect(9,9,1,1);
-    },
-    rodeurHead:function(ctx){
-      // Masque intégral opaque, yeux lumineux
-      ctx.fillStyle='#141420';ctx.fillRect(0,0,16,16);
-      // Capuche texture chiffon
-      ctx.fillStyle='#1e1e2e';ctx.fillRect(1,0,14,7);
-      ctx.fillStyle='#0a0a18';ctx.fillRect(0,7,16,4);// ombre sous yeux
-      // Yeux : lueur téal intense
-      ctx.fillStyle='#00ffaa';ctx.fillRect(2,4,5,4);ctx.fillRect(9,4,5,4);
-      ctx.fillStyle='#00cc88';ctx.fillRect(3,5,3,2);ctx.fillRect(10,5,3,2);
-      ctx.fillStyle='#00ffee';ctx.fillRect(4,5,1,1);ctx.fillRect(11,5,1,1);// reflet
-      // Bouche : fente avec dents
-      ctx.fillStyle='#006655';ctx.fillRect(4,11,8,3);
-      ctx.fillStyle='#00ffcc';ctx.fillRect(5,11,1,2);ctx.fillRect(7,11,1,2);ctx.fillRect(9,11,1,2);
-    },
-    rodeurLeg:function(ctx){
-      ctx.fillStyle='#1e1e2e';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#141420';ctx.fillRect(0,0,7,16);
-      ctx.fillStyle='#006655';ctx.fillRect(7,0,2,16);
-      ctx.fillStyle='#00ffcc';ctx.fillRect(7,5,2,2);ctx.fillRect(7,11,2,2);
-    },
-    // ── CHASSEUR : grand, primitif, marqué de runes ──────
-    chasseur:function(ctx){
-      // Chair pâle cannibale + sang + runes
-      ctx.fillStyle='#d0c8b8';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#b8b0a0';ctx.fillRect(0,0,16,4);ctx.fillRect(0,10,16,6);
-      ctx.fillStyle='#8a1a10';
-      ctx.fillRect(3,1,1,4);ctx.fillRect(2,2,3,1);
-      ctx.fillRect(11,1,1,5);ctx.fillRect(10,3,3,1);
-      ctx.fillRect(6,8,4,1);ctx.fillRect(7,6,2,5);
-      ctx.fillStyle='#5a1010';ctx.fillRect(0,7,16,2);
-      ctx.fillStyle='#efe6c8';ctx.fillRect(1,12,3,3);ctx.fillRect(12,4,3,3);
-    },
-    chasseurHead:function(ctx){
-      ctx.fillStyle='#d8d0c4';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#1a0a00';ctx.fillRect(0,3,16,5);
-      ctx.fillStyle='#ff5500';ctx.fillRect(2,4,5,4);ctx.fillRect(9,4,5,4);
-      ctx.fillStyle='#ffcc44';ctx.fillRect(3,5,2,2);ctx.fillRect(10,5,2,2);
-      ctx.fillStyle='#8a1a10';ctx.fillRect(0,8,4,2);ctx.fillRect(12,8,4,2);
-      ctx.fillStyle='#3a1010';ctx.fillRect(3,11,10,5);
-      ctx.fillStyle='#f8f0e0';ctx.fillRect(4,11,2,3);ctx.fillRect(7,11,2,4);ctx.fillRect(10,11,2,3);
-      ctx.fillStyle='#8a1010';ctx.fillRect(5,14,6,2);
-      ctx.fillStyle='#efe6c8';ctx.fillRect(4,0,8,3);
-    },
-    chasseurLeg:function(ctx){
-      // Jambes avec ligatures et scarifications
-      ctx.fillStyle='#7a4820';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#4a2808';ctx.fillRect(0,10,16,6);// jambières sombres
-      ctx.fillStyle='#8a5828';ctx.fillRect(3,0,4,10);ctx.fillRect(9,0,4,10);
-      // Ligatures
-      ctx.fillStyle='#3a1a00';ctx.fillRect(0,5,16,1);ctx.fillRect(0,10,16,1);
-      // Rune
-      ctx.fillStyle='#e87830';ctx.fillRect(6,2,1,3);ctx.fillRect(5,3,3,1);
-    },
-    // ── BRUTE : colosse noir, cicatrices, blindage os ────
-    brute:function(ctx){
-      // Chair sombre, énorme, blindée d'os
-      ctx.fillStyle='#111118';ctx.fillRect(0,0,16,16);
-      // Plaques d'os (protection naturelle)
-      ctx.fillStyle='#d0c890';ctx.fillRect(0,0,5,5);ctx.fillRect(11,0,5,5);ctx.fillRect(0,11,5,5);ctx.fillRect(11,11,5,5);
-      ctx.fillStyle='#b0a870';ctx.fillRect(1,1,3,3);ctx.fillRect(12,1,3,3);ctx.fillRect(1,12,3,3);ctx.fillRect(12,12,3,3);
-      // Chair noire avec cicatrices
-      ctx.fillStyle='#1a1a22';ctx.fillRect(5,0,6,16);ctx.fillRect(0,5,16,6);
-      // Cicatrices rougeoyantes
-      ctx.fillStyle='#aa1100';ctx.fillRect(3,6,10,1);ctx.fillRect(6,3,1,10);
-      ctx.fillStyle='#660a00';ctx.fillRect(2,8,12,1);ctx.fillRect(8,2,1,12);
-      // Veines lumineuses (énergie corrompue)
-      ctx.fillStyle='#550000';ctx.fillRect(7,0,2,16);ctx.fillRect(0,7,16,2);
-    },
-    bruteHead:function(ctx){
-      // Crâne massif, cornes d'os, yeux rouge sang
-      ctx.fillStyle='#0a0a10';ctx.fillRect(0,0,16,16);
-      // Plaques d'os frontales
-      ctx.fillStyle='#c8c088';ctx.fillRect(0,0,16,6);
-      ctx.fillStyle='#a8a068';ctx.fillRect(1,1,14,4);
-      // Cornes (pointes d'os)
-      ctx.fillStyle='#d0c890';ctx.fillRect(1,0,3,3);ctx.fillRect(12,0,3,3);
-      ctx.fillStyle='#b8b070';ctx.fillRect(2,0,2,2);ctx.fillRect(13,0,2,2);
-      // Yeux : rouge sang, grands, intimidants
-      ctx.fillStyle='#cc0000';ctx.fillRect(1,5,6,5);ctx.fillRect(9,5,6,5);
-      ctx.fillStyle='#ff0000';ctx.fillRect(2,6,4,3);ctx.fillRect(10,6,4,3);
-      ctx.fillStyle='#ff4400';ctx.fillRect(3,7,2,1);ctx.fillRect(11,7,2,1);
-      // Pas de bouche visible (mastique sa proie)
-      ctx.fillStyle='#1a0a00';ctx.fillRect(2,11,12,4);
-      // Dents massives
-      ctx.fillStyle='#d0c890';ctx.fillRect(3,11,2,3);ctx.fillRect(7,11,2,4);ctx.fillRect(11,11,2,3);
-    },
-    bruteLeg:function(ctx){
-      // Jambes comme des troncs d'arbre
-      ctx.fillStyle='#0a0a10';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#d0c890';ctx.fillRect(0,0,5,4);ctx.fillRect(11,0,5,4);// plaque d'os
-      ctx.fillStyle='#1a1a22';ctx.fillRect(4,0,8,16);
-      ctx.fillStyle='#aa1100';ctx.fillRect(3,6,10,1);ctx.fillRect(3,11,10,1);// cicatrices
-      ctx.fillStyle='#550000';ctx.fillRect(7,0,2,16);// veine centrale
-    },
-    snake:function(ctx){
-      ctx.fillStyle='#2a6a18';ctx.fillRect(0,0,16,16);
-      // Écailles : motif losanges
-      for(var i=0;i<4;i++)for(var j=0;j<4;j++){
-        ctx.fillStyle=(i+j)%2===0?'#3a8a20':'#1a5010';
-        ctx.fillRect(i*4,j*4,4,4);
-      }
-      // Liseré ventral plus clair
-      ctx.fillStyle='#88cc44';ctx.fillRect(6,0,4,16);
-    },
-    snakeHead:function(ctx){
-      ctx.fillStyle='#2a6a18';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#ff2200';ctx.fillRect(3,5,4,4);ctx.fillRect(9,5,4,4);// yeux rouges
-      ctx.fillStyle='#ff6600';ctx.fillRect(4,6,2,2);ctx.fillRect(10,6,2,2);// pupilles
-      // Langue fourchue
-      ctx.fillStyle='#ff2222';ctx.fillRect(6,13,4,2);ctx.fillRect(5,14,2,2);ctx.fillRect(9,14,2,2);
+// ── Bestiaire voxel ─────────────────────────────────────────
+// Les pièces rigides sont fusionnées par articulation. Un modèle partage ses
+// géométries et sa palette entre individus, mais chacun garde sa propre pose.
+var creatureModels=Object.create(null);
+function makeCreatureModel(type){
+  const def=MOB_DEF[type], parts=[];
+  const unit=1/({rabbit:32,chicken:28,snake:32}[type]||20);
+  const atlas=document.createElement('canvas');
+  atlas.width=atlas.height=256;
+  const ctx=atlas.getContext('2d'), tiles=new Map();
+  let active, top=0, seed=1753;
+  function grain(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  }
+  // Ombres peintes par face : la lumière nocturne du moteur est additive.
+  function tile(color,side){
+    const shade=light[side];
+    color=(Math.round((color>>16)*shade)<<16)|
+          (Math.round(((color>>8)&255)*shade)<<8)|Math.round((color&255)*shade);
+    if(tiles.has(color))return tiles.get(color);
+    const n=tiles.size, x=(n%16)*16, y=Math.floor(n/16)*16;
+    ctx.fillStyle='#'+color.toString(16).padStart(6,'0');
+    ctx.fillRect(x,y,16,16);
+    for(let i=0;i<50;i++){
+      ctx.fillStyle=i%3?'rgba(26,12,32,.085)':'rgba(255,235,195,.105)';
+      ctx.fillRect(x+Math.floor(grain()*15),y+Math.floor(grain()*16),i%4?1:2,1);
     }
-  };
-  // Corps
-  var bodyFn=fns[type]||fns.cow;
-  t.body=makeAnimalTex(bodyFn);
-  // Tête
-  var headFn=fns[type+'Head']||bodyFn;
-  t.head=makeAnimalTex(headFn);
-  // Pattes
-  var legFn=fns[type+'Leg']||fns[type]||fns.cow;
-  t.leg=makeAnimalTex(legFn);
-  ANIMAL_TEX[type]=t;
-  return t;
-}
-
-// Texture d'ombre partagée (créée une seule fois)
-var _shadowTexCache=null;
-function _sharedShadowTex(){
-  if(_shadowTexCache)return _shadowTexCache;
-  var cv=document.createElement('canvas');cv.width=cv.height=64;
-  var ctx=cv.getContext('2d');
-  var g=ctx.createRadialGradient(32,32,0,32,32,28);
-  g.addColorStop(0,'rgba(0,0,0,0.6)');g.addColorStop(0.5,'rgba(0,0,0,0.3)');g.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(32,32,28,20,0,0,Math.PI*2);ctx.fill();
-  _shadowTexCache=new THREE.CanvasTexture(cv);
-  return _shadowTexCache;
-}
-function buildAnimalMesh(type){
-  var def=MOB_DEF[type],group=new THREE.Group();
-  var tex=getAnimalTex(type);
-  group.userData.legs=[];
-  group.userData.segments=[];
-  group.userData.arms=[];
-  group.userData.jaws=[];
-  group.userData.glow=[];
-
-  function boxTex(w,h,d,texture,x,y,z){
-    var g=new THREE.BoxGeometry(w,h,d);
-    var m=new THREE.MeshBasicMaterial({map:texture});
-    var mesh=new THREE.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);return mesh;
+    const uv=[x,y];tiles.set(color,uv);return uv;
   }
-  function boxCol(w,h,d,color,x,y,z){
-    var g=new THREE.BoxGeometry(w,h,d);
-    var m=new THREE.MeshBasicMaterial({color:color});
-    var mesh=new THREE.Mesh(g,m);mesh.position.set(x,y,z);group.add(mesh);return mesh;
+  // Coordonnées en pixels, +Z vers le museau. Chaque pièce a son propre pivot.
+  function part(name,x=0,y=0,z=0){
+    active={name,x:x*unit,y:y*unit,z:z*unit,pos:[],uv:[],br:[]};
+    parts.push(active);
   }
-  function addLeg(w,h,d,t,x,y,z){
-    var m=boxTex(w,h,d,t||tex.leg,x,y,z);
-    group.userData.legs.push(m);return m;
+  const cube=new THREE.BoxGeometry(1,1,1).attributes;
+  const light=[1,.47,.68,.78,.70,.87];
+  function box(color,x,y,z,w,h,d,roll=0,pitch=0){
+    const c=Math.cos(roll),s=Math.sin(roll),a=Math.cos(pitch),b=Math.sin(pitch);
+    const v=cube.position.array, uv=cube.uv.array;
+    const glow=def.hostile && (color===def.eyeColor || (type==='wolfpack' && color===0xff542b));
+    let t;
+    for(let i=0;i<36;i++){
+      const side=Math.floor(i/6), px=v[i*3]*w,py=v[i*3+1]*h,pz=v[i*3+2]*d;
+      if(i%6===0)t=tile(color,side);
+      const ry=px*s+py*c, vy=(y+ry*a-pz*b)*unit;
+      top=Math.max(top,vy+active.y);
+      active.pos.push((x+px*c-py*s)*unit,vy,(z+ry*b+pz*a)*unit);
+      const uSize=side<2?w:h,vSize=side<4?d:w;
+      active.uv.push((t[0]+.25+uv[2*i]*Math.min(15.5,uSize))/256,
+                     (t[1]+.25+uv[2*i+1]*Math.min(15.5,vSize))/256);
+      active.br.push(glow?1.98:1.04+light[side]*(def.hostile? .21:.12));
+    }
   }
-  function addArm(w,h,d,t,x,y,z){
-    var m=boxTex(w,h,d,t||tex.leg,x,y,z);
-    group.userData.arms.push(m);return m;
+  const sides=[-1,1], ink=0x241d29, cream=0xffefd0, bone=0xf5dfb1, hoof=0x402c30,
+        rose=0xe88980, gold=0xffb538, leather=0x6a3c30, steel=0x667380;
+  function pair(col,x,y,z,w,h,d,roll=0,pitch=0){
+    for(const k of sides)box(col,k*x,y,z,w,h,d,k*roll,pitch);
   }
-  function glow(w,h,d,color,x,y,z){
-    var m=boxCol(w,h,d,color,x,y,z);
-    group.userData.glow.push(m);return m;
+  // Un seul œil en relief à cheval sur le coin avant et le profil.
+  function eyes(edge,y,z,size,ring){
+    const x=edge-size*.45;
+    if(ring)pair(ring,x-.52,y,z-.73,size+1.25,size+1.25,2.4);
+    pair(ink,x+.09,y,z-.43,size+.18,size*1.22,2.2);
+    pair(0xfff9f0,x-.2*size,y+.25*size,z+.72,size*.38,size*.38,.15);
   }
-  function mkTex(draw){return makeAnimalTex(draw);}
-
-  var y0=def.legH,W=def.w,H=def.h,D=def.d,eye=def.eyeColor;
-
-  // ════════════════════════════════════════════════
-  //  ANIMAUX — silhouettes lisibles, style voxel
-  // ════════════════════════════════════════════════
+  function hooves(x,z,height,width,fur,sock,foot=hoof){
+    for(const k of sides){
+      part('leg',k*x,height,z);
+      box(fur,0,-height*.25,0,width+1,height*.66,width+1);
+      box(sock,0,-height*.69,0,width,height*.47,width);
+      box(foot,0,1.15-height,.35,width+.45,2.3,width+1);
+    }
+  }
+  part('body');
   if(type==='rabbit'){
-    // Lapin : corps rond, grandes oreilles, pompon
-    boxTex(W*1.15,H*1.05,D*0.95,tex.body,0,y0+H*0.52,0.02);
-    boxCol(W*0.7,H*0.45,D*0.55,0xf2e0c4,0,y0+H*0.38,0.06); // ventre crème
-    boxTex(W*0.92,W*0.78,W*0.88,tex.head,0,y0+H*1.05,D*0.28);
-    boxCol(W*0.28,W*0.22,W*0.18,0xf4c8c0,-W*0.38,y0+H*0.98,D*0.32); // joues
-    boxCol(W*0.28,W*0.22,W*0.18,0xf4c8c0, W*0.38,y0+H*0.98,D*0.32);
-    boxCol(0.07,0.07,0.04,0x3a2010,-W*0.18,y0+H*1.12,D*0.28+W*0.46);
-    boxCol(0.07,0.07,0.04,0x3a2010, W*0.18,y0+H*1.12,D*0.28+W*0.46);
-    boxCol(0.04,0.04,0.02,0xfff8f0,-W*0.16,y0+H*1.14,D*0.28+W*0.48);
-    boxCol(0.04,0.04,0.02,0xfff8f0, W*0.16,y0+H*1.14,D*0.28+W*0.48);
-    boxCol(0.08,0.06,0.08,0xf08090,0,y0+H*0.98,D*0.28+W*0.50);
-    var earT=mkTex(function(ctx){
-      ctx.fillStyle='#d4b07a';ctx.fillRect(0,0,16,16);
-      ctx.fillStyle='#f6c8c0';ctx.fillRect(4,1,8,13);
-      ctx.fillStyle='#e8a8a0';ctx.fillRect(6,3,4,9);
-    });
-    var eL=boxTex(W*0.18,H*1.45,W*0.10,earT,-W*0.18,y0+H*1.78,D*0.16);eL.rotation.z=0.18;
-    var eR=boxTex(W*0.18,H*1.45,W*0.10,earT, W*0.18,y0+H*1.78,D*0.16);eR.rotation.z=-0.18;
-    boxCol(W*0.38,H*0.38,D*0.32,0xfff6ee,0,y0+H*0.42,-D*0.55); // pompon
-    addLeg(W*0.14,y0*0.7,W*0.14,tex.leg,-W*0.22,y0*0.38, D*0.22);
-    addLeg(W*0.14,y0*0.7,W*0.14,tex.leg, W*0.22,y0*0.38, D*0.22);
-    addLeg(W*0.28,y0*0.85,W*0.36,tex.leg,-W*0.2,y0*0.42,-D*0.18);
-    addLeg(W*0.28,y0*0.85,W*0.36,tex.leg, W*0.2,y0*0.42,-D*0.18);
-  }
-  else if(type==='deer'){
-    // Cerf : élancé, cou, bois, croupe blanche
-    boxTex(W*0.62,H*0.48,D*0.95,tex.body,0,y0+H*0.52,0);
-    boxCol(W*0.4,H*0.28,D*0.55,0xf0e0c0,0,y0+H*0.38,0.02);
-    boxTex(W*0.22,H*0.62,W*0.22,tex.body,0,y0+H*0.92,D*0.32); // cou
-    boxTex(W*0.38,W*0.32,W*0.72,tex.head,0,y0+H+0.08,D*0.55);
-    boxCol(0.055,0.055,0.03,0x1a1008,-W*0.12,y0+H+0.16,D*0.55+W*0.28);
-    boxCol(0.055,0.055,0.03,0x1a1008, W*0.12,y0+H+0.16,D*0.55+W*0.28);
-    boxCol(0.03,0.03,0.02,0xfff8e8,-W*0.11,y0+H+0.18,D*0.55+W*0.30);
-    boxCol(0.03,0.03,0.02,0xfff8e8, W*0.11,y0+H+0.18,D*0.55+W*0.30);
-    boxCol(W*0.16,W*0.12,W*0.28,0xf4e0c8,0,y0+H-0.02,D*0.55+W*0.42);
-    boxCol(W*0.12,W*0.18,W*0.08,0xc07838,-W*0.2,y0+H+0.22,D*0.42); // oreilles
-    boxCol(W*0.12,W*0.18,W*0.08,0xc07838, W*0.2,y0+H+0.22,D*0.42);
-    var ant=0x7a4a1c, ant2=0x9a6830;
-    boxCol(0.05,0.62,0.05,ant,-W*0.14,y0+H+0.52,D*0.38);
-    boxCol(0.28,0.05,0.05,ant,-W*0.26,y0+H+0.68,D*0.38);
-    boxCol(0.05,0.22,0.05,ant2,-W*0.40,y0+H+0.78,D*0.38);
-    boxCol(0.05,0.16,0.05,ant2,-W*0.16,y0+H+0.82,D*0.38);
-    boxCol(0.05,0.62,0.05,ant, W*0.14,y0+H+0.52,D*0.38);
-    boxCol(0.28,0.05,0.05,ant, W*0.26,y0+H+0.68,D*0.38);
-    boxCol(0.05,0.22,0.05,ant2, W*0.40,y0+H+0.78,D*0.38);
-    boxCol(0.05,0.16,0.05,ant2, W*0.16,y0+H+0.82,D*0.38);
-    boxCol(W*0.32,H*0.22,D*0.18,0xf8f0e0,0,y0+H*0.48,-D*0.48); // croupe blanche
-    boxCol(W*0.08,H*0.28,D*0.08,0xc07838,0,y0+H*0.55,-D*0.58);
-    addLeg(W*0.10,y0,W*0.10,tex.leg,-W*0.18,y0/2, D*0.30);
-    addLeg(W*0.10,y0,W*0.10,tex.leg, W*0.18,y0/2, D*0.30);
-    addLeg(W*0.10,y0,W*0.10,tex.leg,-W*0.18,y0/2,-D*0.28);
-    addLeg(W*0.10,y0,W*0.10,tex.leg, W*0.18,y0/2,-D*0.28);
-  }
-  else if(type==='chicken'){
-    // Poule : corps rond, crête, bec, ailes
-    boxTex(W*1.25,H*0.95,D*1.15,tex.body,0,y0+H*0.52,0);
-    boxCol(W*0.85,H*0.4,D*0.7,0xfff6dc,0,y0+H*0.32,0.04);
-    boxTex(W*0.62,W*0.58,W*0.62,tex.head,0,y0+H*1.08,D*0.22);
-    boxCol(0.05,0.05,0.03,0x222,-W*0.14,y0+H*1.14,D*0.22+W*0.34);
-    boxCol(0.05,0.05,0.03,0x222, W*0.14,y0+H*1.14,D*0.22+W*0.34);
-    boxCol(W*0.16,W*0.12,W*0.36,0xf0a020,0,y0+H*1.00,D*0.22+W*0.48); // bec
-    boxCol(W*0.10,W*0.08,W*0.16,0xff8800,0,y0+H*0.96,D*0.22+W*0.58);
-    var crestT=mkTex(function(ctx){ctx.fillStyle='#e01018';ctx.fillRect(0,0,16,16);ctx.fillStyle='#ff3a28';ctx.fillRect(3,1,10,8);ctx.fillStyle='#ff6650';ctx.fillRect(5,0,6,4);});
-    boxTex(W*0.16,W*0.48,W*0.12,crestT,0,y0+H*1.48,D*0.24);
-    boxCol(W*0.14,W*0.22,W*0.08,0xcc2020,0,y0+H*0.90,D*0.22+W*0.18); // barbillon
-    var wingT=mkTex(function(ctx){ctx.fillStyle='#efe0b8';ctx.fillRect(0,0,16,16);ctx.fillStyle='#d8c490';for(var i=0;i<6;i++)ctx.fillRect(0,2+i*2,16,1);});
-    boxTex(W*0.10,H*0.5,D*0.62,wingT,-W*0.68,y0+H*0.55,0.02);
-    boxTex(W*0.10,H*0.5,D*0.62,wingT, W*0.68,y0+H*0.55,0.02);
-    boxCol(W*0.22,H*0.28,D*0.22,0xe8d8a8,0,y0+H*0.55,-D*0.58); // queue
-    addLeg(W*0.08,y0,W*0.08,tex.leg,-W*0.12,y0/2,0.04);
-    addLeg(W*0.08,y0,W*0.08,tex.leg, W*0.12,y0/2,0.04);
-    boxCol(W*0.22,0.04,W*0.18,0xf0a020,-W*0.12,0.02,0.08); // pattes
-    boxCol(W*0.22,0.04,W*0.18,0xf0a020, W*0.12,0.02,0.08);
-  }
-  else if(type==='cow'){
-    // Vache : taches, museau rose, pis, cornes
-    boxTex(W*1.08,H*0.88,D*1.05,tex.body,0,y0+H*0.52,0);
-    boxTex(W*0.68,W*0.60,W*0.78,tex.head,0,y0+H*0.88,D*0.55);
-    boxCol(0.07,0.07,0.03,0x1a1208,-W*0.18,y0+H*0.98,D*0.55+W*0.40);
-    boxCol(0.07,0.07,0.03,0x1a1208, W*0.18,y0+H*0.98,D*0.55+W*0.40);
-    boxCol(0.03,0.03,0.02,0xfff,-W*0.16,y0+H*1.00,D*0.55+W*0.42);
-    boxCol(0.03,0.03,0.02,0xfff, W*0.16,y0+H*1.00,D*0.55+W*0.42);
-    boxCol(W*0.42,W*0.24,W*0.32,0xf4b8a8,0,y0+H*0.70,D*0.55+W*0.50);
-    boxCol(0.05,0.04,0.03,0xc08078,-W*0.08,y0+H*0.68,D*0.55+W*0.66);
-    boxCol(0.05,0.04,0.03,0xc08078, W*0.08,y0+H*0.68,D*0.55+W*0.66);
-    boxCol(W*0.16,W*0.22,W*0.08,0xf4e8d0,-W*0.32,y0+H*1.16,D*0.42);
-    boxCol(W*0.16,W*0.22,W*0.08,0xf4e8d0, W*0.32,y0+H*1.16,D*0.42);
-    boxCol(W*0.08,W*0.16,W*0.08,0xf0e8d8,-W*0.22,y0+H*1.22,D*0.38); // cornes
-    boxCol(W*0.08,W*0.16,W*0.08,0xf0e8d8, W*0.22,y0+H*1.22,D*0.38);
-    boxCol(W*0.32,H*0.28,D*0.28,0xf4c8c0,0,y0+H*0.16,-D*0.08); // pis
-    boxCol(W*0.08,H*0.12,D*0.08,0xe8a8a0,-W*0.1,y0+H*0.04,-D*0.08);
-    boxCol(W*0.08,H*0.12,D*0.08,0xe8a8a0, W*0.1,y0+H*0.04,-D*0.08);
-    boxCol(W*0.08,H*0.32,D*0.08,0x5a4010,0,y0+H*0.55,-D*0.58);
-    boxCol(W*0.14,H*0.12,D*0.10,0x3a2808,0,y0+H*0.38,-D*0.62);
-    addLeg(W*0.18,y0,W*0.18,tex.leg,-W*0.32,y0/2, D*0.32);
-    addLeg(W*0.18,y0,W*0.18,tex.leg, W*0.32,y0/2, D*0.32);
-    addLeg(W*0.18,y0,W*0.18,tex.leg,-W*0.32,y0/2,-D*0.32);
-    addLeg(W*0.18,y0,W*0.18,tex.leg, W*0.32,y0/2,-D*0.32);
-  }
-  else if(type==='sheep'){
-    // Mouton : laine bouffante, petite tête
-    var woolT=mkTex(function(ctx){
-      ctx.fillStyle='#f6f4f0';ctx.fillRect(0,0,16,16);
-      for(var i=0;i<16;i+=4)for(var j=0;j<16;j+=4){
-        ctx.fillStyle=((i+j)%8===0)?'#e4ddd4':'#ffffff';
-        ctx.beginPath();ctx.arc(i+2,j+2,2.4,0,Math.PI*2);ctx.fill();
+    const fur=0xcf8d57, lightFur=0xf9c688;
+    box(fur,0,10,-1,11.8,11,15);
+    box(cream,0,7.5,4,10,7,6.3);
+    box(0xfff8e3,0,11,-9,5,5,5);
+    for(const k of sides){
+      part('leg',k*3,8,4);
+      box(lightFur,0,-3,0,3,7,3);
+      box(cream,0,-6.5,1,3.2,3,4);
+    }
+    for(const k of sides){
+      part('leg',k*4.6,10,-4);
+      box(fur,0,-2,0,5,9,8);
+      box(lightFur,0,-7,1,4,5,5);
+      box(cream,0,-8.5,3,4.2,3,8);
+    }
+    part('head',0,14,5);
+    box(lightFur,0,2,1,12,10,10);
+    pair(fur,3.8,11,0,3.6,12,3,-.17);
+    pair(rose,3.8,11,1.52,1.9,8.5,.4,-.17);
+    pair(0x875341,4.7,16.5,0,3.65,2.4,3.1,-.17);
+    box(cream,0,3,6,2,7,.35);
+    pair(cream,1.9,-.6,6.1,4,3.5,2);
+    eyes(6,2.3,6,1.9);
+    pair(rose,4.9,.25,6,1.65,.85,.45);
+    box(0xca6366,0,.7,7.2,2,1.4,1);
+    box(ink,0,-.55,7.13,.45,1.25,.25);
+  }else if(type==='deer'){
+    const fur=0xc0753e, dark=0x834632, antler=0x754532;
+    box(fur,0,20,-1,12,12,25);
+    box(dark,0,25.6,-2,6,2,22);
+    box(bone,0,15,0,10,4,20);
+    box(fur,0,25,9,9,17,9,0,.28);
+    box(cream,0,24,13,6,14,2.6,0,.28);
+    for(const [y,z] of [[23,-10],[21,-7],[24,-5],[22,-2],[20,1],[23,4]])
+      pair(cream,6,y,z,.42,1.45,1.9);
+    hooves(4,7.5,17,2.5,fur,dark);
+    hooves(4,-9,17,2.7,fur,dark);
+    part('tail',0,24,-13);
+    box(cream,0,-1,-1.8,4,6,3,0,.49);
+    part('head',0,31,11);
+    box(fur,0,2,1.5,9,9,10);
+    box(bone,0,.1,7,6,4.8,5);
+    box(ink,0,1.1,9.3,4.5,2.7,2);
+    pair(cream,3.5,4.9,6.52,2.1,1,.4);
+    eyes(4.5,3.2,6.55,1.65);
+    pair(fur,5.9,6.2,0,3.2,6.5,2.3,-1.05);
+    pair(rose,6,6.3,1.18,1.9,4,.4,-1.05);
+    pair(antler,4.9,10.3,1.7,1.7,11,1.8,-.4,-.2);
+    pair(antler,8.5,13,1.2,5.6,1.55,1.6,.38);
+    pair(antler,10.8,15.2,1.2,1.5,4.3,1.5,-.17);
+    pair(antler,3.7,11.3,2,1.5,5,1.5,.32);
+    pair(0xd19a5c,7.25,16,0.5,1.65,3,1.8,-.22);
+  }else if(type==='chicken'){
+    const rust=0xba4b25,red=0xe63531;
+    box(0xffdb94,0,9,0,10,10,13);
+    box(cream,0,10,4,9,10,7);
+    box(0x254556,0,14,-7,6,9,3,0,-.56);
+    box(0x39716b,0,15,-5.7,4.6,10,2,0,-.44);
+    for(const k of sides){
+      part('wing',k*5,12,1);
+      box(rust,0,-2,-1,2.6,6,10,0,.19);
+      box(0xf3943d,k*.25,-1,0,2.7,4.5,8,0,.19);
+      box(cream,k*.18,-3,-5,2.6,3,4,0,.19);
+      part('leg',k*2.7,6,0);
+      box(gold,0,-2.5,0,1.3,5.5,1.3);
+      box(0xe88724,0,-5.35,.8,2.4,1.3,4);
+    }
+    part('head',0,13,5);
+    box(cream,0,3,0,8,8,8);
+    box(red,0,7.6,0,2,2.5,7);
+    box(red,0,9,1,2.1,2,2.6);
+    box(red,0,.05,4.7,2.3,3,1.8);
+    box(gold,0,2.9,5,3.5,2,3);
+    box(0xe47823,0,1.8,5,2.7,.8,2.3);
+    eyes(4,4.3,4,1.4);
+  }else if(type==='boar'){
+    const fur=0x73463b, dark=0x452833;
+    box(fur,0,15,-1,16,14,24);
+    box(0x925439,0,18,6,17,13,13);
+    box(dark,0,22,1,7,5.3,19);
+    for(let i=0;i<5;i++)box(dark,0,23+i*.65,-6+i*4,4,4,3.5,0,-.38);
+    pair(0xb87545,8.5,18,6,.45,7,2,0,-.36);
+    pair(0xb87545,8.5,18,2,.45,5,1.5,0,-.36);
+    hooves(5.5,7,11,4,fur,dark);
+    hooves(5.5,-8,11,4,fur,dark);
+    part('tail',0,19,-13);
+    box(dark,0,-2,-1,1.8,6,2,0,.3);
+    part('head',0,16,11);
+    box(fur,0,0,3,14,12,11);
+    pair(dark,5.3,6.4,1,4,5,3,-.42);
+    pair(0xb86852,5.3,6.4,2.55,2.3,3,.4,-.42);
+    box(0xac6c53,0,-2,9,9,6,6);
+    box(0x452a31,0,-2,12,8,4.8,2);
+    pair(ink,2,-1.7,13,1.5,2.2,.4);
+    pair(gold,6,1,8.05,2.4,1.6,1.95);
+    pair(ink,5.75,1,9.1,.75,1.5,.3);
+    pair(dark,4.5,2.55,8.5,5,1.65,1.3,.22);
+    pair(dark,7,2.5,6.8,.7,1.5,4,0,.22);
+    pair(bone,5.3,-4.2,10,4.4,2.3,2,.25);
+    pair(cream,7.1,-2.1,10,1.75,4.6,2,-.18);
+  }else if(type==='cow'){
+    const milk=0xfff2d8, cocoa=0x533437;
+    box(milk,0,20,0,17,18,30);
+    box(cocoa,0,22,-9,17.3,14.4,10);
+    box(cocoa,0,25,-4,17.35,8.4,7);
+    box(cocoa,0,17,6,17.35,8,9);
+    box(cocoa,0,19,10,17.45,10,4);
+    box(rose,0,11,-7,9,6,9);
+    pair(0xc86a6b,2.6,7.7,-8,1.7,2.6,1.7);
+    hooves(5.6,10,14,4.3,cocoa,milk);
+    hooves(5.6,-10,14,4.3,milk,cocoa);
+    part('tail',0,25,-15);
+    box(cocoa,0,-6,-1,1.75,14,2);
+    box(ink,0,-13,-1,3,4,3);
+    part('head',0,23,14);
+    box(cocoa,0,1,2,14,13,12);
+    box(milk,0,3,8,4,9,.6);
+    box(milk,0,6,5,7,3.5,6.4);
+    pair(cocoa,8.4,4,1,5,3.2,3,-.35);
+    pair(rose,8.45,4,2.6,3.5,1.8,.4,-.35);
+    pair(bone,6.4,7.2,2,3.7,3,3,.24);
+    pair(cream,7.9,9,2,1.8,3.7,2,-.25);
+    eyes(7,2,8,2.5,milk);
+    box(0xf8a59a,0,-3,8,12,5.5,6);
+    pair(0x743c46,3.2,-2.4,11,2.2,1.6,.5);
+    box(0xc76a6b,0,-4.4,11,5,.55,.3);
+  }else if(type==='sheep'){
+    const wool=0xfff6df, shade=0xe4cfb2, face=0x594044;
+    box(shade,0,18,0,16,16,25);
+    box(wool,0,21,0,17,14,24);
+    for(let i=0;i<4;i++){
+      const z=-9+6*i;
+      pair(i%2?wool:cream,7.5,18+(i%2),z,4,11,6.2);
+      box(i%2?cream:wool,0,26+(i%2),z,13,5,6.3);
+    }
+    hooves(5,8,13,3.5,shade,face);
+    hooves(5,-8,13,3.5,shade,face);
+    part('tail',0,21,-12);
+    box(wool,0,-1,-1,5,5,5);
+    part('head',0,21,12);
+    box(face,0,0,2.5,11,11,10);
+    pair(face,7,2,3,4,2.6,3,-.5);
+    pair(rose,7.3,1.7,4.55,2.9,1.3,.5,-.5);
+    box(wool,0,5,2.5,13,5,11);
+    box(cream,-2,4,7.8,5,4,2);
+    box(wool,2.6,4.5,7.8,4.5,3.2,2);
+    eyes(5.5,.45,7.5,2,bone);
+    box(0xae7862,0,-3,7.6,6,4.1,3);
+    box(ink,0,-2.4,9.15,2.5,1.25,.6);
+    box(ink,0,-3.6,9.15,.55,1.5,.5);
+  }else if(type==='wolf'||type==='wolfpack'){
+    const wild=type==='wolfpack', coat=wild?0x40435b:0x9ca5b1,
+          back=wild?0x23253a:0x535f73, bib=wild?0x938792:0xfff3da;
+    box(coat,0,13,0,11,10,22);
+    box(back,0,17,0,8,4,21);
+    box(coat,0,16,7,13,13,10);
+    box(bib,0,13,11,9,10,4);
+    pair(bib,5.8,14,9,2,7,5,0,.4);
+    for(let i=0;i<3;i++)box(back,0,19+i,2+i*3,8-i,5,4,0,-.52);
+    hooves(4,7,11,3,coat,coat,bib);
+    hooves(4,-8,11,3.3,back,coat,bib);
+    part('tail',0,16,-10);
+    box(back,0,-2,-4,4.5,5,10,0,-.45);
+    box(bib,0,-4.7,-9.6,4,4.6,4,0,-.45);
+    if(!wild){
+      part('collar',0,17.4,8);
+      box(0xc63535,0,0,0,14.2,2.4,11.5);
+      box(gold,0,-2.1,5.9,3,3.8,1);
+    }
+    part('head',0,18,11);
+    box(coat,0,2,2,12,10,10);
+    pair(back,4.1,8.5,1,3.8,6,3,-.13);
+    pair(wild?0x9d5260:0xea9b8c,4.1,8.5,2.54,2,3.8,.45,-.13);
+    pair(bib,4.4,-.5,5,4.5,4.7,5,.25);
+    box(back,0,5,5.7,3,4,3);
+    box(bib,0,-.45,8,6,4.5,6);
+    box(ink,0,.65,10.8,4,2.4,2);
+    box(ink,0,-1.9,10.9,5.9,.65,.6);
+    pair(ink,4.6,2.7,6.3,3.55,2.6,2.45);
+    pair(wild?0xff542b:gold,4.95,2.7,6.68,3,1.45,2.15);
+    pair(ink,4.45,2.7,7.82,.68,1.45,.2);
+    pair(back,4.1,4.3,6.85,5.3,1.5,2.7,wild? .35:.09);
+    if(wild){
+      pair(bone,2.3,-2.4,11.3,1,2.1,.7);
+      pair(0x9e3b37,5.25,.25,7.6,.7,2.7,.45,.3);
+    }
+  }else if(type==='snake'){
+    const jade=0x35876c, pine=0x18414a;
+    box(jade,0,4,8,7.4,5,6,0,-.32);
+    part('head',0,5,10);
+    box(jade,0,1.4,2,10,5.5,8);
+    box(0xf6d476,0,-.6,2.5,9.5,2,8);
+    pair(pine,3.8,2.1,5.9,2.8,2.8,.7);
+    pair(gold,3.8,2.1,6.32,2.2,2,.4);
+    pair(ink,3.8,2.1,6.58,.65,2,.2);
+    pair(pine,1.6,1,6.05,1,.65,.5);
+    box(0xde3a56,0,-.5,8.3,.8,.42,4.2);
+    pair(0xde3a56,.6,-.5,11,.48,.42,2);
+    for(let i=0;i<7;i++){
+      const w=7.6-i*.85;
+      part('segment',0,w*.38,4-i*3.9);
+      box(i%2?pine:jade,0,0,0,w,w*.75,5.6);
+      box(i%2?gold:0x8dd16b,0,w*.37,0,w*.66,.5,2);
+    }
+  }else{
+    // Équipement et proportions des cinq silhouettes nocturnes.
+    const scout=type==='rodeur', hunter=type==='chasseur', chief=type==='brute',
+          mutant=type==='mutant', warrior=type==='guerrier';
+    const [width,height,depth,arm,length,skin,cloth,trim]={
+      rodeur:   [8,10,6,3,12,0x899e99,0x24414b,0x50c9ad],
+      chasseur: [10,15,7,3.4,15,0xd1b7a4,0x453544,0xb35434],
+      brute:    [19,17,12,6,17,0xa86652,0x472431,0xd64132],
+      mutant:   [13,14,9,4,16,0x779473,0x343d42,0xd9e94e],
+      guerrier: [12,12,8,4,12,0xb06a44,0x573233,0xdf4828]
+    }[type];
+    const hip=def.legH/unit+1, shoulder=hip+height-2, front=depth/2;
+    const mask=chief?0xd4ad72:hunter?0xffefd6:warrior?0xb33e28:scout?0x426577:skin;
+    const crouch=scout||mutant;
+    box(cloth,0,hip+height*.45,0,width-1,height,depth);
+    box(mutant?skin:cloth,0,shoulder-1,0,width+1,height*.48,depth+.6);
+    box(leather,0,hip+.7,0,width+.4,2.8,depth+1);
+    box(gold,0,hip+.75,front+.7,3,2.1,.8);
+    box(cloth,0,hip-1.6,front,5,3.8,1);
+    box(trim,0,hip-3,front+.56,4.8,.8,.45);
+    box(leather,-width*.36,hip,front+.25,2.8,3.3,2);
+    box(bone,-width*.36,hip+.5,front+1.3,.8,.8,.3);
+    box(skin,0,shoulder+2,1,5,5,5);
+    if(scout||hunter){
+      // Capuchon et cape à pans décalés
+      box(cloth,0,shoulder,-2,width+1.7,5,depth+1);
+      box(cloth,0,shoulder-height*.47,-front-1,width,height,2,0,.12);
+      pair(cloth,width*.28,hip-2,-front-1.7,width*.38,5,1.6);
+      box(trim,0,shoulder,0,width+2,2.4,depth+3);
+      box(trim,2.5,shoulder-3,front+1,2.4,6,1,-.28);
+      box(bone,-2,shoulder,front+1.7,2.2,2.2,.65,.785);
+    }
+    if(chief||warrior){
+      box(skin,0,shoulder-2,0,width,height*.57,depth+1);
+      box(leather,0,shoulder-3,front+.75,3,height*.82,1,-.63);
+      box(trim,0,shoulder,0,width+1.5,3,depth+2);
+      for(let j=-2;j<=2;j++){
+        const h=5-Math.abs(j);
+        box(bone,j*1.9,shoulder-h*.5,front+1.5,1.35,h,1.1,j*.14);
       }
-    });
-    boxTex(W*1.22,H*1.12,D*1.15,woolT,0,y0+H*0.55,0);
-    boxTex(W*0.95,H*0.7,D*0.85,woolT,0,y0+H*0.62,0.08);
-    boxTex(W*0.85,H*0.55,D*0.7,woolT,0,y0+H*0.48,-0.08);
-    boxTex(W*0.42,W*0.42,W*0.50,tex.head,0,y0+H*0.68,D*0.62);
-    boxCol(0.05,0.05,0.03,0x1a1208,-W*0.10,y0+H*0.76,D*0.62+W*0.28);
-    boxCol(0.05,0.05,0.03,0x1a1208, W*0.10,y0+H*0.76,D*0.62+W*0.28);
-    boxCol(W*0.24,W*0.16,W*0.20,0xf0c8c0,0,y0+H*0.56,D*0.62+W*0.36);
-    boxCol(W*0.12,W*0.18,W*0.06,0xeee,-W*0.20,y0+H*0.90,D*0.52);
-    boxCol(W*0.12,W*0.18,W*0.06,0xeee, W*0.20,y0+H*0.90,D*0.52);
-    addLeg(W*0.14,y0,W*0.14,tex.leg,-W*0.26,y0/2, D*0.26);
-    addLeg(W*0.14,y0,W*0.14,tex.leg, W*0.26,y0/2, D*0.26);
-    addLeg(W*0.14,y0,W*0.14,tex.leg,-W*0.26,y0/2,-D*0.26);
-    addLeg(W*0.14,y0,W*0.14,tex.leg, W*0.26,y0/2,-D*0.26);
-  }
-  else if(type==='wolf'||type==='wolfpack'){
-    var dark=type==='wolfpack';
-    var fur=dark?0x3a3a3a:0x9aa0a8, belly=dark?0x6a5a48:0xe8e0d0;
-    boxTex(W*0.78,H*0.62,D*1.12,tex.body,0,y0+H*0.48,0);
-    boxCol(W*0.55,H*0.32,D*0.7,belly,0,y0+H*0.32,0.04);
-    boxTex(W*0.48,W*0.38,W*0.85,tex.head,0,y0+H*0.78,D*0.52);
-    boxCol(0.07,0.07,0.03,eye,-W*0.14,y0+H*0.88,D*0.52+W*0.28);
-    boxCol(0.07,0.07,0.03,eye, W*0.14,y0+H*0.88,D*0.52+W*0.28);
-    boxCol(0.03,0.03,0.02,0x111,-W*0.14,y0+H*0.88,D*0.52+W*0.30);
-    boxCol(0.03,0.03,0.02,0x111, W*0.14,y0+H*0.88,D*0.52+W*0.30);
-    boxCol(W*0.20,W*0.16,W*0.42,belly,0,y0+H*0.66,D*0.52+W*0.52); // museau
-    boxCol(W*0.12,W*0.06,W*0.10,dark?0xaa2222:0x333,0,y0+H*0.60,D*0.52+W*0.70);
-    boxCol(W*0.14,W*0.28,W*0.08,fur,-W*0.20,y0+H*1.08,D*0.38);
-    boxCol(W*0.14,W*0.28,W*0.08,fur, W*0.20,y0+H*1.08,D*0.38);
-    boxCol(W*0.08,W*0.16,W*0.05,0xf0c8c0,-W*0.20,y0+H*1.02,D*0.42);
-    boxCol(W*0.08,W*0.16,W*0.05,0xf0c8c0, W*0.20,y0+H*1.02,D*0.42);
-    boxCol(W*0.16,H*0.22,D*0.62,fur,0,y0+H*0.58,-D*0.62); // queue
-    boxCol(W*0.22,H*0.16,D*0.22,dark?0x888:0xddd,0,y0+H*0.62,-D*0.88);
-    addLeg(W*0.14,y0,W*0.14,tex.leg,-W*0.24,y0/2, D*0.32);
-    addLeg(W*0.14,y0,W*0.14,tex.leg, W*0.24,y0/2, D*0.32);
-    addLeg(W*0.14,y0,W*0.14,tex.leg,-W*0.24,y0/2,-D*0.32);
-    addLeg(W*0.14,y0,W*0.14,tex.leg, W*0.24,y0/2,-D*0.32);
-    var collar=boxCol(W+0.06,0.08,D*0.38,0xff2222,0,y0+H*0.78,D*0.10);
-    collar.visible=false;group.userData.collarMesh=collar;
-  }
-  else if(type==='boar'){
-    // Sanglier : trapu, groin, défenses, crinière
-    boxTex(W*1.12,H*0.82,D*1.08,tex.body,0,y0+H*0.42,0.04);
-    boxCol(W*0.7,H*0.28,D*0.7,0x8a6a50,0,y0+H*0.22,0.04);
-    boxTex(W*0.78,H*0.58,W*0.92,tex.head,0,y0+H*0.52,D*0.52);
-    boxCol(0.06,0.06,0.03,0x1a1008,-W*0.20,y0+H*0.70,D*0.52+W*0.22);
-    boxCol(0.06,0.06,0.03,0x1a1008, W*0.20,y0+H*0.70,D*0.52+W*0.22);
-    boxCol(W*0.36,W*0.24,W*0.28,0x8a7060,0,y0+H*0.38,D*0.52+W*0.52); // groin
-    boxCol(0.05,0.04,0.03,0x3a2a20,-W*0.08,y0+H*0.36,D*0.52+W*0.66);
-    boxCol(0.05,0.04,0.03,0x3a2a20, W*0.08,y0+H*0.36,D*0.52+W*0.66);
-    var tuskT=mkTex(function(ctx){ctx.fillStyle='#f8f0dc';ctx.fillRect(0,0,16,16);ctx.fillStyle='#ddd4b8';ctx.fillRect(0,10,16,6);});
-    var tL=boxTex(W*0.07,W*0.07,W*0.40,tuskT,-W*0.24,y0+H*0.30,D*0.52+W*0.40);tL.rotation.z=0.50;
-    var tR=boxTex(W*0.07,W*0.07,W*0.40,tuskT, W*0.24,y0+H*0.30,D*0.52+W*0.40);tR.rotation.z=-0.50;
-    boxCol(W*0.16,W*0.18,W*0.08,0x4a3020,-W*0.28,y0+H*0.82,D*0.42);
-    boxCol(W*0.16,W*0.18,W*0.08,0x4a3020, W*0.28,y0+H*0.82,D*0.42);
-    boxCol(W*0.55,H*0.16,D*0.85,0x1a0c04,0,y0+H*0.88,0.02); // crinière
-    boxCol(W*0.12,H*0.18,D*0.18,0x4a3020,0,y0+H*0.42,-D*0.58);
-    addLeg(W*0.18,y0,W*0.20,tex.leg,-W*0.30,y0/2, D*0.28);
-    addLeg(W*0.18,y0,W*0.20,tex.leg, W*0.30,y0/2, D*0.28);
-    addLeg(W*0.18,y0,W*0.20,tex.leg,-W*0.30,y0/2,-D*0.28);
-    addLeg(W*0.18,y0,W*0.20,tex.leg, W*0.30,y0/2,-D*0.28);
-  }
-  else if(type==='snake'){
-    var scT=mkTex(function(ctx){
-      for(var i=0;i<4;i++)for(var j=0;j<4;j++){ctx.fillStyle=(i+j)%2===0?'#48a838':'#1e6a14';ctx.fillRect(i*4,j*4,4,4);}
-      ctx.fillStyle='#c8e868';ctx.fillRect(6,0,4,16);
-    });
-    var segs=[
-      [W*0.85,H*0.95,D*0.32, 0,y0+H*0.70, D*0.42],
-      [W*1.05,H*1.10,D*0.38, 0,y0+H*0.58, D*0.12],
-      [W*1.15,H*1.15,D*0.40, 0,y0+H*0.55, -D*0.18],
-      [W*0.95,H*0.95,D*0.34, 0,y0+H*0.48, -D*0.46],
-      [W*0.70,H*0.70,D*0.28, 0,y0+H*0.38, -D*0.70],
-      [W*0.45,H*0.45,D*0.22, 0,y0+H*0.28, -D*0.90]
-    ];
-    for(var si=0;si<segs.length;si++){
-      var sg=segs[si];
-      var sm=boxTex(sg[0],sg[1],sg[2],scT,sg[3],sg[4],sg[5]);
-      group.userData.segments.push(sm);
     }
-    boxTex(W*1.05,W*0.72,W*1.15,tex.head,0,y0+H*1.05,D*0.62);
-    boxCol(0.08,0.08,0.03,0xffcc33,-W*0.14,y0+H*1.12,D*0.62+W*0.52);
-    boxCol(0.08,0.08,0.03,0xffcc33, W*0.14,y0+H*1.12,D*0.62+W*0.52);
-    boxCol(0.03,0.06,0.02,0x111,-W*0.14,y0+H*1.12,D*0.62+W*0.54);
-    boxCol(0.03,0.06,0.02,0x111, W*0.14,y0+H*1.12,D*0.62+W*0.54);
-    boxCol(0.03,0.03,0.16,0xff3355,0,y0+H*0.88,D*0.62+W*0.72);
-    boxCol(0.02,0.02,0.10,0xff3355,-0.04,y0+H*0.86,D*0.62+W*0.86);
-    boxCol(0.02,0.02,0.10,0xff3355, 0.04,y0+H*0.86,D*0.62+W*0.86);
-  }
-
-  // ════════════════════════════════════════════════
-  //  ENNEMIS — cannibales humanoïdes (The Forest)
-  // ════════════════════════════════════════════════
-  else if(type==='rodeur'||type==='chasseur'||type==='brute'||type==='mutant'||type==='guerrier'){
-    var kind=type;
-    var skin=0xc9b396, skinD=0xa89070, skinS=0xe2d0b4;
-    var cloth=0x3a2a1c, clothD=0x241810, paint=0x8a1a12, bone=0xe8dcc4, hair=0x1a1410, dirt=0x6a5840;
-    if(kind==='rodeur'){skin=0xd8cfc0;skinD=0xb8b0a0;skinS=0xeee6d8;cloth=0x2a2218;hair=0x2a2418;}
-    if(kind==='chasseur'){skin=0xc4a888;paint=0xf2ead8;hair=0x1c120c;}
-    if(kind==='guerrier'){skin=0xb89670;paint=0xa01010;hair=0x0e0a08;cloth=0x4a2010;}
-    if(kind==='brute'){skin=0xbba07e;skinD=0x8a7058;cloth=0x3a1810;hair=0x2a1a10;}
-    if(kind==='mutant'){skin=0xc8d0b8;skinD=0x8a9a78;skinS=0xe8f0d8;cloth=0x3a4028;hair=0x4a6040;paint=0x5a2010;}
-
-    var hunched=(kind==='rodeur'||kind==='mutant')?0.22:0.06;
-    var scaleY=(kind==='brute')?1.05:(kind==='chasseur')?1.18:(kind==='rodeur')?0.92:1.0;
-    var scaleX=(kind==='brute')?1.35:(kind==='rodeur')?0.78:(kind==='mutant')?1.12:1.0;
-    var torsoH=0.52*scaleY, torsoW=0.40*scaleX, torsoD=0.26*scaleX;
-    var hipY=y0+0.18;
-    var chestY=hipY+torsoH*0.55;
-
-    // bassin + pagne
-    boxCol(torsoW*1.05,0.16,torsoD*1.1,cloth,0,hipY,0);
-    boxCol(torsoW*0.7,0.20,torsoD*0.55,clothD,0,hipY-0.10,torsoD*0.12);
-    // lanières
-    boxCol(0.05,0.28,0.04,0x5a4030,-torsoW*0.28,hipY+0.06,torsoD*0.42);
-    boxCol(0.05,0.28,0.04,0x5a4030, torsoW*0.28,hipY+0.06,torsoD*0.42);
-
-    // ventre / thorax
-    var belly=(kind==='brute')?1.45:1.0;
-    boxCol(torsoW*belly,torsoH*0.72,torsoD*belly,skin,0,chestY-hunched*0.15,0.02);
-    boxCol(torsoW*0.92,torsoH*0.22,torsoD*0.9,skinD,0,chestY+torsoH*0.28-hunched*0.1,0.01);
-    // pecs / côtes
-    boxCol(torsoW*0.28,0.10,0.06,skinS,-torsoW*0.22,chestY+torsoH*0.12,torsoD*0.42);
-    boxCol(torsoW*0.28,0.10,0.06,skinS, torsoW*0.22,chestY+torsoH*0.12,torsoD*0.42);
-    if(kind==='rodeur'||kind==='mutant'){
-      for(var ri=0;ri<3;ri++) boxCol(torsoW*0.7,0.03,0.03,bone,0,chestY-0.06+ri*0.07,torsoD*0.48);
+    if(mutant){
+      box(skin,-4,shoulder+1,-1,9,10,10,.23);
+      for(let i=0;i<3;i++){
+        box(0xb8cc51,-6+i*2.7,shoulder+5,-1,1.8,6-i,2,.42);
+        box(bone,-1,shoulder-2-i*2.25,front+.25,9-i,1,1.3,-.18);
+      }
+      box(trim,-5,shoulder+2,4,3.2,2.7,1);
     }
-    // peinture tribale
-    if(kind==='guerrier'||kind==='chasseur'){
-      boxCol(0.05,torsoH*0.5,0.04,paint,-torsoW*0.08,chestY,torsoD*0.5);
-      boxCol(0.05,torsoH*0.35,0.04,paint, torsoW*0.16,chestY+0.04,torsoD*0.5);
+    // Tête, regard encastré et masque
+    const size=chief?12:scout?8:9, f=size*.5, headY=shoulder+(crouch?3.7:6.4);
+    part('head',mutant?2.7:0,headY,crouch?4:1.6);
+    box(scout?cloth:skin,0,0,0,size,size,size);
+    box(mask,0,.2,f,size-.4,size-.6,1.3);
+    pair(ink,size*.245,.6,f+.65,size*.39,2.9,.75,.16);
+    pair(def.eyeColor,size*.245,.65,f+1.1,size*.215,1.1,.45,.16);
+    if(scout){
+      box(cloth,0,4,0,10,3.5,10);
+      pair(cloth,4.25,.2,-.25,2.2,8,9.5);
+      box(0x162b39,0,-2.45,4.8,8.6,3.3,2);
+      for(let i=-1;i<=1;i++)box(trim,i*1.6,-2.4,5.85,.65,1.75,.4);
+    }else if(hunter){
+      box(cloth,0,4,0,10,2.6,10);
+      pair(cloth,4.3,-.5,-1,2,10,8);
+      box(bone,0,-2,5.3,3.6,6,2.4);
+      pair(ink,.85,-3.3,6.6,.65,2,.4);
+      pair(0x9f462e,3,-2.35,5.3,.8,2.7,.55);
+      pair(bone,5.2,6.3,1.6,1.6,8,1.9,-.47);
+      pair(bone,7,10.5,1.6,1.45,4,1.6);
+      pair(bone,4.8,9,1.6,1.25,4,1.45,.28);
+    }else if(chief){
+      box(ink,0,5.6,0,13,4,12.5);
+      box(trim,0,4.1,0,13.5,2.2,13);
+      box(gold,0,4.1,6.7,3,3,.8,.785);
+      pair(bone,7.3,6,0,5.5,3.5,4,.4);
+      pair(cream,10,9,0,2.6,7,3,-.24);
+      box(ink,0,-3.4,6.6,10,4.4,2);
+      for(let j=-2;j<=2;j++)box(bone,j*1.85,-3.5,7.6,1.15,2.8,.6);
+      pair(cream,5.25,-2.8,7.5,1.7,6,1.8,-.25);
+    }else if(warrior){
+      box(ink,0,4,0,10,2.6,10);
+      for(let i=0;i<4;i++)box(i%2?0xf05727:0xff9a34,0,6.5-i*.45,3-i*2.6,3,6-i*.35,2.8,0,-.28);
+      box(gold,0,3.5,5,8.8,1.6,1);
+      box(bone,0,0,5.5,1.25,7,.7);
+      pair(cream,2.8,-2,5.35,2.5,.9,.6,.35);
+      pair(gold,5,-2,1,1.3,3,1.7);
+    }else{
+      box(0x455b52,-1,4,0,8,3,9.4,.15);
+      box(ink,0,-2.65,5,7,2.7,1.5,-.2);
+      for(let j=-1;j<=1;j++)box(bone,j*1.8,-2.6-j*.35,5.8,1,1.6,.6);
+      box(trim,3.2,3.3,5.2,1.6,2.1,.5);
     }
-    if(kind==='brute'){
-      boxCol(torsoW*1.15,torsoH*0.42,torsoD*1.2,skinD,0,chestY-0.12,0.04);
+    for(const k of sides){
+      const size=chief?5.8:arm;
+      part('leg',k*width*.255,hip,0);
+      box(cloth,0,-hip*.27,0,size,hip*.69,size);
+      box(skin,0,-hip*.65,.1,size-.6,hip*.48,size-.5);
+      box(leather,0,2-hip,.1,size+.25,4,size+.3);
+      box(hoof,0,1.1-hip,1,size+.5,2.2,size+2.6);
+      box(trim,0,hip*-.5,0,size+.45,1.4,size+.5);
+      box(bone,0,hip*-.5,size*.55,size*.65,2.2,1);
     }
-
-    // tête
-    var headS=(kind==='brute')?0.40:(kind==='rodeur')?0.30:0.34;
-    var headY=chestY+torsoH*0.48+headS*0.55-hunched*0.25;
-    var headZ=0.08+hunched*0.35;
-    boxCol(headS,headS*1.12,headS*0.95,skin,0,headY,headZ);
-    // orbites
-    boxCol(0.10,0.08,0.04,0x1a120c,-headS*0.22,headY+headS*0.08,headZ+headS*0.46);
-    boxCol(0.10,0.08,0.04,0x1a120c, headS*0.22,headY+headS*0.08,headZ+headS*0.46);
-    glow(0.06,0.05,0.03,eye,-headS*0.22,headY+headS*0.08,headZ+headS*0.50);
-    glow(0.06,0.05,0.03,eye, headS*0.22,headY+headS*0.08,headZ+headS*0.50);
-    // nez / pommettes
-    boxCol(0.06,0.07,0.05,skinD,0,headY-0.02,headZ+headS*0.48);
-    // bouche
-    boxCol(0.16,0.05,0.03,0x4a2018,0,headY-headS*0.28,headZ+headS*0.46);
-    boxCol(0.12,0.03,0.02,bone,0,headY-headS*0.24,headZ+headS*0.48);
-    // cheveux / crâne rasé + mèches
-    if(kind==='brute'){
-      boxCol(headS*1.05,0.08,headS,hair,0,headY+headS*0.52,headZ);
-    } else {
-      boxCol(headS*1.02,0.10,headS*0.9,hair,0,headY+headS*0.55,headZ-0.02);
-      boxCol(0.08,0.22,0.08,hair,-headS*0.28,headY+headS*0.4,headZ-headS*0.2);
-      boxCol(0.07,0.18,0.07,hair, headS*0.30,headY+headS*0.35,headZ-headS*0.15);
+    for(const k of sides){
+      const heavy=mutant&&k===-1, r=heavy?7:arm, len=heavy?21:length;
+      part('arm',k*(width+r)*.5,shoulder,0);
+      box(skin,0,-len*.39,0,r,len*.95,r);
+      box(heavy?skin:cloth,0,0,0,r+1.6,5,r+1.8);
+      box(trim,0,-2,0,r+1.9,1.5,r+2);
+      box(leather,0,-len*.69,0,r+.75,4,r+.75);
+      box(bone,0,-len*.76,0,r+.85,1,r+.85);
+      box(skin,0,-len*.9,1,r+1,r+1,r+1);
+      if(chief||heavy){
+        for(let j=-1;j<=1;j++)box(heavy?trim:bone,k*1.6,3,j*2.6,1.65,5,1.65,-k*.43);
+      }
+      if(heavy){
+        for(let j=-1;j<=1;j++)box(bone,j*2.5,-len-2,2,1.4,5,1.8,0,-.17);
+      }
+      // Arme solidaire du bras. Manche incliné vers l'avant (+Z).
+      if(k===1){
+        const hand=-len*.9, reach=scout?13:hunter?10:8;
+        box(leather,0,hand+reach*.22,2+reach*.42,1.7,reach*1.77,1.7,0,1.08);
+        box(gold,0,hand+reach*.39,2+reach*.73,2,2.5,2,0,1.08);
+        const y=hand+reach*.54,z=2+reach;
+        if(scout){
+          box(steel,0,y,z,1.4,6,2.5,0,1.08);
+          box(cream,0,y+1.8,z+3.3,1,3,1.3,0,1.08);
+        }else if(chief){
+          box(hoof,0,y,z,6,9,6,0,1.08);
+          box(steel,0,y,z,6.6,3.8,6.6,0,1.08);
+          pair(bone,3.8,y,z,3,1.7,1.8);
+          box(bone,0,y+3,z-1.6,1.7,3,1.7,0,-.5);
+        }else{
+          box(steel,1,y,z,5,3.2,3.3,0,1.08);
+          box(0xb8c9cd,3.5,y,z,2.5,4.2,4.8,0,1.08);
+          box(0xe4ebe2,4.9,y,z,1,4.2,6,0,1.08);
+        }
+      }
     }
-    // peinture faciale
-    if(kind==='guerrier'){
-      boxCol(headS*0.9,0.05,0.03,paint,0,headY+headS*0.22,headZ+headS*0.48);
-      boxCol(0.04,headS*0.7,0.03,paint,0,headY,headZ+headS*0.48);
-    }
-    if(kind==='chasseur'){
-      boxCol(headS*0.5,0.04,0.03,0xf0e8d8,-headS*0.1,headY+0.06,headZ+headS*0.48);
-    }
-    // os dans les cheveux / collier
-    boxCol(0.22,0.04,0.04,bone,0,chestY+torsoH*0.42,torsoD*0.35);
-    boxCol(0.05,0.10,0.05,bone,-0.08,chestY+torsoH*0.32,torsoD*0.42);
-    boxCol(0.05,0.10,0.05,bone, 0.08,chestY+torsoH*0.32,torsoD*0.42);
-
-    // jambes
-    var legH2=y0+0.02;
-    var legW=(kind==='brute')?0.16:0.11;
-    var lL=boxCol(legW,legH2,legW,skinD,-torsoW*0.22,legH2*0.5, 0.04);
-    var rL=boxCol(legW,legH2,legW,skinD, torsoW*0.22,legH2*0.5, 0.04);
-    group.userData.legs.push(lL,rL);
-    // pieds
-    boxCol(legW*1.4,0.07,legW*2.1,skinD,-torsoW*0.22,0.04,0.08);
-    boxCol(legW*1.4,0.07,legW*2.1,skinD, torsoW*0.22,0.04,0.08);
-    // genouillères os
-    boxCol(legW*1.3,0.06,legW*1.3,bone,-torsoW*0.22,legH2*0.55,0.08);
-    boxCol(legW*1.3,0.06,legW*1.3,bone, torsoW*0.22,legH2*0.55,0.08);
-
-    // bras
-    var armL=(kind==='chasseur')?0.58:(kind==='rodeur')?0.62:(kind==='mutant')?0.70:0.50;
-    var armW=(kind==='brute')?0.16:0.10;
-    var shoulderY=chestY+torsoH*0.28-hunched*0.15;
-    var lA=boxCol(armW,armL,armW,skin,-torsoW*0.62,shoulderY-armL*0.35+hunched*0.1,0.04);
-    var rA=boxCol(armW,armL,armW,skin, torsoW*0.62,shoulderY-armL*0.35+hunched*0.1,0.04);
-    group.userData.arms.push(lA,rA);
-    // mains
-    boxCol(armW*1.2,0.10,armW*1.3,skin,-torsoW*0.62,shoulderY-armL*0.72,0.06);
-    boxCol(armW*1.2,0.10,armW*1.3,skin, torsoW*0.62,shoulderY-armL*0.72,0.06);
-
-    // arme dans la main droite (suit le bras)
-    var wep=new THREE.Group();
-    rA.add(wep);
-    wep.position.set(armW*1.05,-armL*0.42,armW*0.7);
-    wep.rotation.x=0.45;
-    function wbox(w,h,d,col,x,y,z){
-      var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:col}));
-      m.position.set(x,y,z);wep.add(m);return m;
-    }
-    if(kind==='rodeur'){
-      wbox(0.045,0.88,0.045,0x6a4a24,0,0.18,0);
-      wbox(0.055,0.10,0.055,0x4a3010,0,-0.22,0);
-      wbox(0.07,0.08,0.07,0x8a8880,0,0.58,0);
-    } else if(kind==='brute'){
-      wbox(0.13,0.52,0.13,0x4a3018,0,0.02,0);
-      wbox(0.28,0.34,0.28,0x3a220e,0,0.40,0);
-      wbox(0.08,0.14,0.08,bone,0.13,0.48,0.08);
-      wbox(0.08,0.14,0.08,bone,-0.12,0.50,0.05);
-      wbox(0.10,0.16,0.10,0x2a1a0c,0,0.55,0);
-      wbox(0.11,0.12,0.11,0x5a4030,0,-0.24,0);
-    } else {
-      var axH=(kind==='chasseur')?0.80:0.64;
-      wbox(0.05,axH,0.05,0x6a4428,0,0.06,0);
-      wbox(0.30,0.16,0.08,0x8a8a82,0.14,axH*0.40,0);
-      wbox(0.12,0.18,0.06,0x5a5a54,0.02,axH*0.40,0);
-      wbox(0.22,0.05,0.05,0x6a6a64,0.18,axH*0.40,0);
-      wbox(0.06,0.08,0.06,0x5a4030,0,-0.20,0);
-    }
-    group.userData.held=wep;
-
-    // mutant : 3e bras
-    if(kind==='mutant'){
-      var eA=boxCol(0.09,0.55,0.09,skinD,0.05,chestY-0.05, -torsoD*0.55);
-      group.userData.arms.push(eA);
-      boxCol(0.11,0.09,0.11,skin,0.05,chestY-0.32,-torsoD*0.55);
+    if(mutant){
+      part('arm',-5,shoulder,-4);
+      box(skin,-3,-3,-2,3,10,3,-.67,.43);
+      box(skin,-6,-6,-4,4,4,4);
+      pair(bone,1,-1,-1,1,3,1);
     }
   }
-
-  else {
-    // fallback générique (ne devrait pas arriver)
-    boxTex(W,H,D,tex.body,0,y0+H/2,0);
-    boxTex(W*0.7,W*0.7,W*0.7,tex.head,0,y0+H+W*0.35,D*0.3);
-    boxCol(0.07,0.07,0.01,eye,-W*0.22,y0+H+W*0.42,D*0.3+W*0.35);
-    boxCol(0.07,0.07,0.01,eye, W*0.22,y0+H+W*0.42,D*0.3+W*0.35);
-    addLeg(W*0.22,y0,W*0.22,tex.leg,-W*0.28,y0/2, D*0.3);
-    addLeg(W*0.22,y0,W*0.22,tex.leg, W*0.28,y0/2, D*0.3);
-    addLeg(W*0.22,y0,W*0.22,tex.leg,-W*0.28,y0/2,-D*0.3);
-    addLeg(W*0.22,y0,W*0.22,tex.leg, W*0.28,y0/2,-D*0.3);
+  for(const p of parts){
+    const g=p.geometry=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p.pos,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(p.uv,2));
+    g.setAttribute('brightness',new THREE.Float32BufferAttribute(p.br,1));
+    delete p.pos;delete p.uv;delete p.br;
   }
+  return {parts,top,texture:new THREE.CanvasTexture(atlas)};
+}
 
-  var hbCanvas=document.createElement('canvas');hbCanvas.width=64;hbCanvas.height=8;
-  var hbTex=new THREE.CanvasTexture(hbCanvas);
-  var hbMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.0,0.12),new THREE.MeshBasicMaterial({map:hbTex,transparent:true}));
-  hbMesh.position.set(0,y0+H+W*0.95,0);
-  group.add(hbMesh);group.userData.hbMesh=hbMesh;group.userData.hbCanvas=hbCanvas;group.userData.hbTex=hbTex;
+function buildAnimalMesh(type){
+  const model=creatureModels[type]||(creatureModels[type]=makeCreatureModel(type));
+  const group=new THREE.Group(), rig=group.userData;
+  rig.legs=[];rig.arms=[];rig.segments=[];rig.wings=[];
+  rig.offset=0;rig.stride=0;rig.motion=0;rig.nod=0;
+  for(const p of model.parts){
+    const mesh=new THREE.Mesh(p.geometry,new THREE.MeshBasicMaterial({map:model.texture}));
+    mesh.position.set(p.x,p.y,p.z);
+    group.add(mesh);
+    if(p.name==='collar'){rig.collarMesh=mesh;mesh.visible=false;}
+    else if(rig[p.name+'s'])rig[p.name+'s'].push(mesh);
+    else rig[p.name]=mesh;
+  }
+  const cv=document.createElement('canvas');cv.width=64;cv.height=8;
+  rig.hbCanvas=cv;rig.hbTex=new THREE.CanvasTexture(cv);
+  const bar=rig.hbMesh=new THREE.Mesh(new THREE.PlaneGeometry(1,.12),
+    new THREE.MeshBasicMaterial({map:rig.hbTex,transparent:true}));
+  bar.position.y=model.top+.19;
+  group.add(bar);
   return group;
 }
-function updateHealthBar(a){var def=MOB_DEF[a.type],hbCanvas=a.mesh.userData.hbCanvas;if(!hbCanvas)return;var ctx=hbCanvas.getContext('2d');ctx.clearRect(0,0,64,8);ctx.fillStyle='#333';ctx.fillRect(0,0,64,8);var frac=Math.max(0,a.hp/def.hp);ctx.fillStyle=frac>0.5?'#4f4':'#fa0';if(frac<0.25)ctx.fillStyle='#f44';ctx.fillRect(1,1,Math.round(62*frac),6);if(a.mesh.userData.hbTex)a.mesh.userData.hbTex._glTex=null;}
+
+function animateCreature(a,dt){
+  const rig=a.mesh.userData, type=a.type;
+  const speed=Math.hypot(a.vel.x,a.vel.z), blend=Math.min(1,dt*10);
+  rig.motion+=(Math.min(1,speed*.9)-rig.motion)*blend;
+  rig.stride+=dt*(4+speed*1.7)*(type==='rabbit'?1.5:1);
+  rig.nod+=((a.aiState==='eat'||a.aiState==='sleep'?1:0)-rig.nod)*blend;
+  const t=legPhase*.36+rig.offset, step=Math.sin(rig.stride)*rig.motion;
+  const strike=Math.max(0,a.swingTimer||0)/.18;
+  // Le moteur utilise une rotation Y inverse de celle du déplacement.
+  const facing=a.aiState==='wander'&&speed>.05?Math.atan2(a.vel.x,a.vel.z):a.yaw;
+  a.mesh.rotation.y=-facing;
+  for(let i=0;i<rig.legs.length;i++){
+    const sign=type==='rabbit'?(i<2?1:-1):(i===0||i===3?1:-1);
+    rig.legs[i].rotation.x=step*sign*(type==='brute'? .27:.42);
+  }
+  for(let i=0;i<rig.arms.length;i++)
+    rig.arms[i].rotation.x=i===1?step*.32-.21-strike*1.05:-step*.38-.08;
+  for(let i=0;i<rig.wings.length;i++)
+    rig.wings[i].rotation.z=(i?1:-1)*(.08+Math.abs(step)*.36);
+  if(rig.tail){
+    const wag=Math.sin(t*2.4);
+    rig.tail.rotation.y=wag*(a.tamed? .56:.19);
+    rig.tail.rotation.z=wag*.16;
+  }
+  const head=rig.head;
+  head.rotation.x=.034*Math.sin(t)+.062*Math.abs(step)+rig.nod*(.57+.09*Math.sin(t*4));
+  head.rotation.y=(a.aiState==='attack'?0:.115)*Math.sin(t*.62);
+  if(type==='rabbit')a.mesh.position.y=a.pos.y+Math.max(0,step)*.11;
+  if(type==='snake'){
+    for(let i=0;i<rig.segments.length;i++)
+      rig.segments[i].position.x=Math.sin(t*2.4-i*.64)*(.025+rig.motion*.083);
+    head.position.x=Math.sin(t*2.4+.9)*.035;
+  }
+  if(!rig.arms.length)head.rotation.x-=.33*strike;
+  rig.hbMesh.rotation.y=facing-Math.atan2(camera.position.x-a.pos.x,camera.position.z-a.pos.z);
+}
+
+function updateHealthBar(a){var def=MOB_DEF[a.type],hbCanvas=a.mesh.userData.hbCanvas;if(!hbCanvas)return;var ctx=hbCanvas.getContext('2d');ctx.clearRect(0,0,64,8);ctx.fillStyle='#333';ctx.fillRect(0,0,64,8);var frac=Math.max(0,a.hp/def.hp);ctx.fillStyle=frac>0.5?'#4f4':'#fa0';if(frac<0.25)ctx.fillStyle='#f44';ctx.fillRect(1,1,Math.round(62*frac),6);if(a.mesh.userData.hbTex)a.mesh.userData.hbTex._dirty=true;}
 var animals=[];
 var _playerShadowMesh=null;function _initPlayerShadow(){}
-function spawnAnimal(type,wx,wy,wz){var def=MOB_DEF[type],mesh=buildAnimalMesh(type);mesh.position.set(wx,wy,wz);scene.add(mesh);var initYaw=Math.random()*Math.PI*2,a={type:type,mesh:mesh,pos:new THREE.Vector3(wx,wy,wz),vel:new THREE.Vector3(),hp:def.hp,maxHp:def.hp,onGround:false,tamed:false,yaw:initYaw,wanderTimer:0,wanderDir:new THREE.Vector3(Math.sin(initYaw),0,Math.cos(initYaw)),panicTimer:0,hitFlash:0,dead:false,dying:false,deathTimer:0,deathRot:0,deathRotTarget:0,loot:null,aiState:'wander',attackTimer:0,alertTimer:0,hunger:10+Math.random()*4,hungerTimer:0,eatTimer:0,sleepTimer:0,warnTimer:0,preyTarget:null,patrolRoute:null,patrolIdx:0,patrolWaitTimer:0,groupId:null};animals.push(a);updateHealthBar(a);return a;}
+function spawnAnimal(type,wx,wy,wz){var def=MOB_DEF[type],mesh=buildAnimalMesh(type);mesh.position.set(wx,wy,wz);scene.add(mesh);var initYaw=Math.random()*Math.PI*2,a={type:type,mesh:mesh,pos:new THREE.Vector3(wx,wy,wz),vel:new THREE.Vector3(),hp:def.hp,maxHp:def.hp,onGround:false,tamed:false,yaw:initYaw,wanderTimer:0,wanderDir:new THREE.Vector3(Math.sin(initYaw),0,Math.cos(initYaw)),panicTimer:0,hitFlash:0,dead:false,dying:false,deathTimer:0,deathRot:0,deathRotTarget:0,loot:null,aiState:'wander',attackTimer:0,alertTimer:0,hunger:10+Math.random()*4,hungerTimer:0,eatTimer:0,sleepTimer:0,warnTimer:0,preyTarget:null,patrolRoute:null,patrolIdx:0,patrolWaitTimer:0,groupId:null};mesh.userData.offset=initYaw;mesh.rotation.y=-initYaw;animals.push(a);updateHealthBar(a);return a;}
 var spawnedChunks=new Set();
 function trySpawnAnimalsInChunk(cx,cz){
   if(animals.length>=PERF.maxAnimals)return;
@@ -1235,12 +964,7 @@ function updateAnimals(dt){
 
     // ── Flash rouge si blessé ───────────────────────────────
     if(a.hitFlash>0)a.hitFlash-=dt;
-    if(a.swingTimer>0){
-      a.swingTimer-=dt;
-      var sw=a.mesh&&a.mesh.userData.arms;
-      if(sw&&sw[1])sw[1].rotation.x=-0.9*(a.swingTimer/0.18);
-    }
-
+    if(a.swingTimer>0)a.swingTimer=Math.max(0,a.swingTimer-dt);
     var def=MOB_DEF[a.type];
     var dx=ppos.x-a.pos.x,dz=ppos.z-a.pos.z,dist=Math.sqrt(dx*dx+dz*dz);
 
@@ -1487,13 +1211,14 @@ function updateAnimals(dt){
           // Attraper la proie
           a.preyTarget.hp-=3;a.preyTarget.hitFlash=0.2;
           if(a.preyTarget.hp<=0){
+            a.preyTarget.mesh.userData.hbMesh.visible=false;
             a.preyTarget.dying=true;a.preyTarget.deathTimer=15;
             a.preyTarget.deathRotTarget=Math.PI/2;a.preyTarget.loot=[];
             var pdef=MOB_DEF[a.preyTarget.type];
             if(pdef&&pdef.drops)pdef.drops.forEach(function(d){a.preyTarget.loot.push({id:d.id,qty:d.qty});});
             a.hunger=Math.min(14,a.hunger+6);a.preyTarget=null;
           }
-          updateHealthBar(a.preyTarget);
+          if(a.preyTarget)updateHealthBar(a.preyTarget);
         }
       } else {
         a.preyTarget=null;
@@ -1589,39 +1314,8 @@ function updateAnimals(dt){
     if(a.vel.y<=0&&isSolid(nx2,ny2-0.05,nz2)){ny2=Math.ceil(ny2-0.05);a.vel.y=0;a.onGround=true;}
     else if(a.vel.y>0&&isSolid(nx2,ny2+def.h+def.legH,nz2))a.vel.y=0;
     if(a.onGround&&(Math.abs(a.vel.x)>0.01||Math.abs(a.vel.z)>0.01)&&isSolid(a.pos.x+a.vel.x*0.5,a.pos.y+0.5,a.pos.z+a.vel.z*0.5))a.vel.y=5;
-    a.pos.set(nx2,ny2,nz2);a.mesh.position.copy(a.pos);a.mesh.rotation.y=a.yaw;
-
-
-    // ── Animation pattes ────────────────────────────────────
-    var moving=Math.abs(a.vel.x)>0.05||Math.abs(a.vel.z)>0.05;
-    var lp=Math.sin(legPhase*(a.type==='rodeur'||a.type==='chasseur'?1.25:1));
-    if(moving){
-      var legs=a.mesh.userData.legs;
-      if(legs&&legs.length>=2){
-        var amp=(a.type==='brute')?0.28:(a.type==='rodeur')?0.55:0.42;
-        for(var li=0;li<legs.length;li++){if(legs[li])legs[li].rotation.x=lp*amp*((li%2===0)?1:-1);}
-      }
-      var arms=a.mesh.userData.arms;
-      if(arms&&arms.length){
-        for(var ai=0;ai<arms.length;ai++){if(arms[ai]&&!(ai===1&&a.swingTimer>0))arms[ai].rotation.x=-lp*0.5*((ai%2===0)?1:-1);}
-      }
-      if(a.mesh.userData.held&&a.mesh.userData.held.parent===a.mesh&&arms&&arms[1]){
-        a.mesh.userData.held.rotation.x=arms[1].rotation.x;
-      }
-      var segs=a.mesh.userData.segments;
-      if(segs&&segs.length){
-        for(var si=0;si<segs.length;si++){if(segs[si])segs[si].position.x=Math.sin(legPhase*1.4+si*0.9)*0.07;}
-      }
-    }
-    var jaws=a.mesh.userData.jaws;
-    if(jaws&&jaws.length){
-      var jn=0.35+0.18*Math.sin(legPhase*0.7);
-      if(a.aiState==='attack')jn=0.55+0.25*Math.sin(legPhase*2.2);
-      for(var ji=0;ji<jaws.length;ji++)if(jaws[ji])jaws[ji].rotation.x=jn;
-    }
-    // Orienter la barre de vie vers la caméra
-    var hbm=a.mesh.userData.hbMesh;
-    if(hbm)hbm.rotation.y=-a.yaw+Math.atan2(a.pos.x-camera.position.x,a.pos.z-camera.position.z);
+    a.pos.set(nx2,ny2,nz2);a.mesh.position.copy(a.pos);
+    animateCreature(a,dt);
   }
   updatePopups(dt);
 }
