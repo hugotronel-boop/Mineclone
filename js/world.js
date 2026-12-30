@@ -445,6 +445,74 @@ function renderCaveMap(){
 }
 
 
+// Les variantes sont visuelles. Les outils et sauvegardes gardent B_WOOD et B_LEAF.
+const treeStyles=new WeakMap();
+function markTree(data,index,kind){
+  let styles=treeStyles.get(data);
+  if(!styles){styles=new Map();treeStyles.set(data,styles);}
+  styles.set(index,kind);
+}
+function treePlan(x,z,ground,biome){
+  const r=hash(x,z,SEED+764);
+  // Chêne, bouleau, sapin, érable
+  const kind=biome==='mountain'?2:r<.43?0:r<.70?1:r<.88?2:3;
+  const height=[4,6,6,4][kind]+Math.floor(hash(x,z,SEED+11)*3);
+  return {x,z,ground,kind,top:ground+height};
+}
+function naturalTree(x,z,h,biome){
+  if((biome==='forest'||biome==='plain')&&h>SEA_LEVEL&&h<CHUNK_HEIGHT-12&&
+    hash(x*3.7,z*4.1,SEED+999)>(biome==='forest'?.975:.988))return treePlan(x,z,h,biome);
+  if(biome==='mountain'&&h>SEA_LEVEL+5&&h<=SEA_LEVEL+22&&h<CHUNK_HEIGHT-16&&
+    hash(x*2.9,z*3.7,SEED+888)>.990)return treePlan(x,z,h,biome);
+}
+function treeCrown({x,z,top,kind},emit){
+  // Rayons par étage, du bas vers la pointe.
+  const rings=[[2,3,3,2,1],[1,2,2,1,1,0],[3,1,2,1,1,0,0],[1,2,2,2,1]];
+  const start=[-1,-1,-3,-1][kind],layers=rings[kind];
+  const lean=hash(x,z,SEED+39)<.5?-1:1;
+  for(let i=0;i<layers.length;i++){
+    const y=top+start+i,r=layers[i];
+    const shift=kind===0&&i>=3?lean:0;
+    for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){
+      const d=a*a+b*b;
+      if(d>r*r+1||(!r&&d))continue;
+      if(d>r*r&&hash(x+a,z+b,SEED+41+i)<.55)continue;
+      if(kind===2&&i===4&&d>1)continue;
+      if(kind===1&&d>2&&a!==0&&b!==0)continue;
+      emit(x+a+shift,y,z+b);
+    }
+  }
+}
+// Même hauteur au bord des lacs, y compris pour les arbres de la région voisine.
+function shoreHeight(x,z,h){
+  for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+    if(isLake(x+a,z+b))return Math.max(h,getLakeSurfaceY(x+a,z+b)+1);
+  }
+  return h;
+}
+function fillTreeCrowns(list,data,ox,oz){
+  const size=CHUNK_SIZE;
+  // Calculer uniquement les racines voisines susceptibles de déborder ici.
+  for(let a=-3;a<size+3;a++)for(let b=-3;b<size+3;b++){
+    if(a>=0&&a<size&&b>=0&&b<size)continue;
+    const x=ox+a,z=oz+b;
+    if(hash(x*3.7,z*4.1,SEED+999)<=.975&&hash(x*2.9,z*3.7,SEED+888)<=.990)continue;
+    const h=getH(x,z);
+    if(h>SEA_LEVEL+2&&isLake(x,z))continue;
+    const tr=naturalTree(x,z,shoreHeight(x,z,h),getBiome(x,z));
+    if(tr)list.push(tr);
+  }
+  list.sort((a,b)=>a.x-b.x||a.z-b.z);
+  for(const tr of list)treeCrown(tr,(x,y,z)=>{
+    const a=x-ox,b=z-oz;
+    if(a<0||b<0||a>=size||b>=size||y<0||y>=CHUNK_HEIGHT)return;
+    const index=a+size*(y+CHUNK_HEIGHT*b);
+    if(data[index]!==B_AIR)return;
+    data[index]=B_LEAF;
+    markTree(data,index,tr.kind);
+  });
+}
+
 function genChunk(cx,cz){
   var key=ckey(cx,cz);if(chunks.has(key))return chunks.get(key);
   var data=new Uint8Array(CHUNK_SIZE*CHUNK_HEIGHT*CHUNK_SIZE);chunks.set(key,data);
@@ -455,10 +523,7 @@ function genChunk(cx,cz){
     var wx=cx*CS+lx,wz=cz*CS+lz,h=getH(wx,wz),biome=getBiome(wx,wz);
     var lake=h>SEA_LEVEL+2&&isLake(wx,wz),lakeLevel=lake?getLakeSurfaceY(wx,wz):0,lakeBot=lake?lakeLevel-lakeDepth(wx,wz):0;
     if(lake){h=lakeBot;}
-    else{
-      var bd=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-      for(var bi2=0;bi2<bd.length;bi2++){var nx3=wx+bd[bi2][0],nz3=wz+bd[bi2][1];if(isLake(nx3,nz3)){var nll=getLakeSurfaceY(nx3,nz3);if(h<=nll)h=nll+1;break;}}
-    }
+    else h=shoreHeight(wx,wz,h);
     var beach=biome==='beach'||(biome==='ocean'&&h>=SEA_LEVEL-1),snowLine=h>SEA_LEVEL+48,highMtn=biome==='mountain'&&h>SEA_LEVEL+22;
     var surfNoise=hash(wx*3.7+5,wz*2.9+7,SEED+42);
     for(var y=0;y<CH;y++){
@@ -479,12 +544,15 @@ function genChunk(cx,cz){
       if(rn>(highMtn?0.58:0.78)){var rh=1+Math.floor(rn*(highMtn?5:2));for(var ry=h;ry<h+rh&&ry<CH;ry++)if(lx>=0&&lx<CS&&lz>=0&&lz<CS)data[idx(lx,ry,lz)]=snowLine?B_SNOW:B_STONE;
         var dirs2=[[1,0],[-1,0],[0,1],[0,-1]];for(var di3=0;di3<dirs2.length;di3++){var nlx=lx+dirs2[di3][0],nlz=lz+dirs2[di3][1];if(nlx>=0&&nlx<CS&&nlz>=0&&nlz<CS){var nh2=getH(ox+nlx,oz+nlz);if(hash(ox+nlx,oz+nlz,SEED+501)>0.5)data[idx(nlx,nh2,nlz)]=B_GRAVEL;}}}
     }
-    if((biome==='forest'||biome==='plain')&&!beach&&h>SEA_LEVEL&&h<CH-12){
-      var tc=(biome==='forest')?0.975:0.988;
-      if(hash(wx*3.7,wz*4.1,SEED+999)>tc){var th=4+Math.floor(hash(wx,wz,SEED+11)*4);for(var ty=h;ty<h+th&&ty<CH;ty++)data[idx(lx,ty,lz)]=B_WOOD;treeList.push({wx:wx,wz:wz,top:h+th,lr:2+Math.floor(th/4),type:'round'});}
-    }
-    if(biome==='mountain'&&!highMtn&&h>SEA_LEVEL+5&&h<CH-16){
-      if(hash(wx*2.9,wz*3.7,SEED+888)>0.990){var pt=5+Math.floor(hash(wx,wz,SEED+22)*5);for(var piy=h;piy<h+pt&&piy<CH;piy++)data[idx(lx,piy,lz)]=B_WOOD;treeList.push({wx:wx,wz:wz,top:h+pt,lr:pt,type:'pine'});}
+    const tree=naturalTree(wx,wz,h,biome);
+    if(tree){
+      treeList.push(tree);
+      for(let y=h;y<tree.top;y++){
+        const at=idx(lx,y,lz);
+        data[at]=B_WOOD;
+        markTree(data,at,tree.kind);
+      }
+      continue;
     }
     // Plantes sauvages — rares pour forcer la recherche
     if(!beach&&!lake&&h>SEA_LEVEL&&h<CHUNK_HEIGHT-2){
@@ -498,11 +566,7 @@ function genChunk(cx,cz){
         data[idx(lx,h,lz)]=B_NETTLES;}
     }
   }
-  for(var ti=0;ti<treeList.length;ti++){
-    var tr=treeList[ti];
-    if(tr.type==='round'){var lr2=tr.lr;for(var ldy=-lr2;ldy<=lr2;ldy++)for(var ldx=-lr2;ldx<=lr2;ldx++)for(var ldz=-lr2;ldz<=lr2;ldz++){if(Math.abs(ldx)+Math.abs(ldz)+Math.abs(ldy)>lr2+1)continue;var ly=tr.top+ldy;if(ly<0||ly>=CH)continue;if(getBlock(tr.wx+ldx,ly,tr.wz+ldz)===B_AIR)setBlockRaw(tr.wx+ldx,ly,tr.wz+ldz,B_LEAF);}}
-    else{var ph=tr.lr;for(var pdy2=-1;pdy2<=ph;pdy2++){var pr2=Math.max(0,Math.floor((ph-pdy2)*0.6));for(var pdx2=-pr2;pdx2<=pr2;pdx2++)for(var pdz2=-pr2;pdz2<=pr2;pdz2++){if(Math.abs(pdx2)+Math.abs(pdz2)>pr2)continue;var py2=tr.top+pdy2;if(py2<0||py2>=CH)continue;if(getBlock(tr.wx+pdx2,py2,tr.wz+pdz2)===B_AIR)setBlockRaw(tr.wx+pdx2,py2,tr.wz+pdz2,B_LEAF);}}}
-  }
+  fillTreeCrowns(treeList,data,ox,oz);
   var chunkCX=cx*CS+8,chunkCZ=cz*CS+8;
   initCaveNet();
   carveMainCave(data,idx,cx,cz,ox,oz);
@@ -602,7 +666,9 @@ function genChunk(cx,cz){
       var _mx=parseInt(_mp[0]),_my=parseInt(_mp[1]),_mz=parseInt(_mp[2]);
       if(_mx>=x0&&_mx<x1&&_mz>=z0&&_mz<z1&&_my>=0&&_my<ch2){
         var _lx2=_mx-x0,_lz2=_mz-z0;
-        data[_lx2+cs2*(_my+ch2*_lz2)]=_modifiedBlocks[_mk];
+        const at=_lx2+cs2*(_my+ch2*_lz2);
+        treeStyles.get(data)?.delete(at);
+        data[at]=_modifiedBlocks[_mk];
       }
     }
   }
@@ -881,11 +947,11 @@ NO_SELF_DROP[B_LEAF]=true;NO_SELF_DROP[B_BERRY_BUSH]=true;NO_SELF_DROP[B_BERRY_E
 // ════════════════════════════════════════════════════════
 var _fallingTrees=[];
 
-function spawnFallingTree(wx,wy,wz,treeHeight,fallDir){
+function spawnFallingTree(wx,wy,wz,treeHeight,fallDir,kind,leaves){
   // Construire un mesh tronc + feuillage combiné
   var group=new THREE.Group();
   var woodTex=TEX[B_WOOD]?TEX[B_WOOD].side:null;
-  var leafTex=TEX[B_LEAF]?TEX[B_LEAF].top:null;
+  if(kind)woodTex=canopy.bark(kind);
 
   // Tronc : empilement de cubes bois
   for(var ty=0;ty<treeHeight;ty++){
@@ -896,16 +962,23 @@ function spawnFallingTree(wx,wy,wz,treeHeight,fallDir){
     bm.position.set(0,ty+0.5,0);
     group.add(bm);
   }
-  // Feuillage au sommet (sphère approximée par 3 cubes imbriqués)
-  var leafSizes=[[2.0,1.2,2.0],[1.6,1.6,1.6],[1.0,1.2,1.0]];
-  var leafOffsets=[0,0.8,1.8];
-  for(var li=0;li<3;li++){
-    var lm=new THREE.Mesh(
-      new THREE.BoxGeometry(leafSizes[li][0],leafSizes[li][1],leafSizes[li][2]),
-      new THREE.MeshBasicMaterial({map:leafTex||null,color:leafTex?0xffffff:0x228B22})
-    );
-    lm.position.set(0,treeHeight+leafOffsets[li],0);
-    group.add(lm);
+  // Conserver la forme et les couleurs pendant la chute.
+  if(leaves?.length){
+    const batch={pos:[],uv:[],br:[],idx:[],cnt:0};
+    const cells=new Set(leaves.map(([x,y,z])=>x+','+y+','+z));
+    const get=(x,y,z)=>cells.has(x+','+y+','+z)?B_LEAF:B_AIR;
+    for(const [x,y,z,style] of leaves)canopy.grow(()=>batch,get,x,y,z,x,z,style);
+    for(let i=0;i<batch.pos.length;i+=3){
+      batch.pos[i]-=wx+.5;
+      batch.pos[i+1]-=wy;
+      batch.pos[i+2]-=wz+.5;
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(batch.pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(batch.uv,2));
+    geo.setAttribute('brightness',new THREE.Float32BufferAttribute(batch.br,1));
+    geo.index=new Uint16Array(batch.idx);
+    group.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:canopy.texture()})));
   }
 
   // Positionner à la base du tronc
@@ -1079,11 +1152,18 @@ function onBlockBreak(blockType,wx,wy,wz){
       // Feuilles BFS silencieux
       var visitedF=new Set(),queueF=[],key6F=function(x,y,z){return x+','+y+','+z;};
       for(var fddx=-1;fddx<=1;fddx++)for(var fddy=-1;fddy<=2;fddy++)for(var fddz=-1;fddz<=1;fddz++){var fsx=wx+fddx,fsy=topY+fddy,fsz=wz+fddz,fsk=key6F(fsx,fsy,fsz);if(!visitedF.has(fsk)&&getBlock(fsx,fsy,fsz)===B_LEAF){visitedF.add(fsk);queueF.push([fsx,fsy,fsz]);}}
+      const leaves=[],size=CHUNK_SIZE;
+      const root=chunks.get(ckey(Math.floor(wx/size),Math.floor(wz/size)));
+      const kind=treeStyles.get(root)?.get((wx%size+size)%size+size*(wy+CHUNK_HEIGHT*((wz%size+size)%size)));
       var fLeafCount=0;
       while(queueF.length>0&&fLeafCount<200){
         var fcur=queueF.shift(),flx=fcur[0],fly=fcur[1],flz=fcur[2];
         var fcx=Math.floor(flx/CHUNK_SIZE),fcz=Math.floor(flz/CHUNK_SIZE),fdata=chunks.get(ckey(fcx,fcz));
-        if(fdata){var fllx=((flx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,fllz=((flz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;fdata[fllx+CHUNK_SIZE*(fly+CHUNK_HEIGHT*fllz)]=B_AIR;}
+        if(fdata){var fllx=((flx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,fllz=((flz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
+          const at=fllx+CHUNK_SIZE*(fly+CHUNK_HEIGHT*fllz);
+          leaves.push([flx,fly,flz,treeStyles.get(fdata)?.get(at)]);
+          fdata[at]=B_AIR;
+        }
         fLeafCount++;
         var fnbrs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
         for(var fni=0;fni<6;fni++){var fnx=flx+fnbrs[fni][0],fny=fly+fnbrs[fni][1],fnz=flz+fnbrs[fni][2],fnk=key6F(fnx,fny,fnz);if(!visitedF.has(fnk)&&getBlock(fnx,fny,fnz)===B_LEAF){visitedF.add(fnk);queueF.push([fnx,fny,fnz]);}}
@@ -1097,7 +1177,7 @@ function onBlockBreak(blockType,wx,wy,wz){
       scheduleTreeRegrowth(wx,wz);
 
       // Lancer l'entité arbre qui tombe (PAS de drop direct ici → géré dans updateFallingTrees)
-      spawnFallingTree(wx,wy+1,wz,treeH-1,fallDir);
+      spawnFallingTree(wx,wy+1,wz,treeH-1,fallDir,kind,leaves);
       showPopup('🌲 CRACK!',new THREE.Vector3(wx+0.5,wy+treeH*0.5,wz+0.5));if(typeof playSoundTreeCrack==='function')playSoundTreeCrack();
 
     } else {
@@ -1116,6 +1196,7 @@ function setBlock(wx,wy,wz,type){
   var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
   var oldBlock=data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)];
   if(type===B_AIR&&oldBlock!==B_AIR&&gameStarted)onBlockBreak(oldBlock,wx,wy,wz);
+  treeStyles.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
   data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;
   rebuildC(cx,cz);if(lx===0)rebuildC(cx-1,cz);if(lx===CHUNK_SIZE-1)rebuildC(cx+1,cz);if(lz===0)rebuildC(cx,cz-1);if(lz===CHUNK_SIZE-1)rebuildC(cx,cz+1);
   // Un coin modifié atteint aussi les sommets de la région en diagonale.
@@ -1190,7 +1271,8 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
 
   // Chaque case contient l'identifiant et quatre niveaux d'occlusion sur 2 bits.
   // Une fusion n'est possible que si les quatre niveaux coïncident.
-  const mask=new Uint16Array(size*Math.max(maxY,size));
+  const styles=treeStyles.get(chunks.get(ckey(cx,cz)));
+  const mask=new Uint32Array(size*Math.max(maxY,size));
   function sweep(axis,row,col,depth,rows,sign){
     const top=axis===Y,plus=sign>0;
     const face=top?(plus?'top':'bot'):'side',br=top?(plus?1:.45):.72;
@@ -1202,6 +1284,10 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         for(let v=0;v<size;v++,k++,cell+=col){
           const id=grid[cell],outside=cell+axis*sign;
           mask[k]=id&&!grid[outside]?id|(faceAO(outside,row,col)<<8):0;
+          if(styles&&id===B_WOOD&&!top&&mask[k]){
+            const index=axis===X?s+size*(u+height*v):v+size*(u+height*s);
+            mask[k]|=(styles.get(index)||0)<<16;
+          }
         }
       }
       for(let u=0;u<rows;u++)for(let v=0;v<size;v++){
@@ -1214,7 +1300,7 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         }
         for(let j=0;j<h;j++)mask.fill(0,start+j*size,start+j*size+w);
 
-        const b=bkt(code&255,face),q=b.cnt;
+        const b=bkt(code&255,code>>>16?'bark'+(code>>>16):face),q=b.cnt;
         const a=v+(reverse?w:0),d=v+(reverse?0:w);
         if(top){
           b.pos.push(ox+u,edge,oz+a, ox+u+h,edge,oz+a, ox+u+h,edge,oz+d, ox+u,edge,oz+d);
@@ -1225,7 +1311,7 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
           b.uv.push(0,0,0,h,w,h,w,0);
         }
         b.br.push(br,br,br,br);
-        const p=code>>8;
+        const p=(code>>8)&255;
         const a0=p&3,a1=(p>>2)&3,a2=(p>>4)&3,a3=p>>6;
         if(reverse)b.ao.push(a3,a2,a1,a0);
         else b.ao.push(a0,a1,a2,a3);
@@ -1398,6 +1484,36 @@ const wildPlants=(()=>{
 // Couronne des arbres : cœur ajouré et rameaux inclinés sur les faces libres.
 // Une seule texture pour le feuillage entier, partagée entre les régions.
 const canopy=(()=>{
+  // Écorces propres aux arbres naturels, sans recolorer le bois de construction.
+  const barkMaps=[];
+  function bark(kind){
+    if(barkMaps[kind])return barkMaps[kind];
+    const cv=document.createElement('canvas'),source=TEX[B_WOOD].side._cv;
+    cv.width=source.width;cv.height=source.height;
+    const ctx=cv.getContext('2d');
+    ctx.drawImage(source,0,0);
+    const img=ctx.getImageData(0,0,cv.width,cv.height),p=img.data;
+    for(let j=0;j<p.length;j+=4){
+      const l=p[j]*.5+p[j+1]*.5;
+      if(kind===1){
+        p[j]=169+l*.75;p[j+1]=163+l*.75;p[j+2]=139+l*.83;
+      }else if(kind===2){
+        p[j]*=.78;p[j+1]*=.83;p[j+2]*=.95;
+      }else{
+        p[j]*=1.27;p[j+1]*=.92;p[j+2]*=.85;
+      }
+    }
+    ctx.putImageData(img,0,0);
+    if(kind===1){
+      for(let j=0;j<20;j++){
+        ctx.fillStyle=j%3?'#443836':'#806e60';
+        ctx.fillRect(Math.floor(hash(j,8,2)*cv.width),Math.floor(hash(j,2,8)*cv.height),
+          Math.ceil(cv.width*(.05+.28*hash(j,3,3))),Math.max(1,Math.floor(cv.height/32)));
+      }
+    }
+    return barkMaps[kind]=new THREE.CanvasTexture(cv,'bark');
+  }
+
   let atlas;
   function texture(){
     if(atlas)return atlas;
@@ -1434,7 +1550,27 @@ const canopy=(()=>{
       stamp(32,30,(k-2)*.24,24,29,k!==2);
       pen.restore();
     }
-    atlas=new THREE.CanvasTexture(cv,'leaf');
+    // Quatre palettes dans le même atlas : un seul lot de feuillage.
+    const all=document.createElement('canvas');
+    all.width=all.height=256;
+    const target=all.getContext('2d');
+    target.drawImage(cv,0,0);
+    for(let kind=1;kind<=3;kind++){
+      const img=pen.getImageData(0,0,128,128),p=img.data;
+      for(let j=0;j<p.length;j+=4){
+        if(!p[j+3]||p[j]>p[j+1])continue;
+        const g=p[j+1],r=p[j];
+        if(kind===1){
+          p[j]=g*.76+r*.22;p[j+1]=g*1.22;p[j+2]=g*.37;
+        }else if(kind===2){
+          p[j]=g*.24;p[j+1]=g*.83;p[j+2]=g*.54;
+        }else{
+          p[j]=g*1.40;p[j+1]=r*.83;p[j+2]=g*.16;
+        }
+      }
+      target.putImageData(img,128*(kind%2),kind>1?128:0);
+    }
+    atlas=new THREE.CanvasTexture(all,'leaf');
     return atlas;
   }
 
@@ -1447,7 +1583,7 @@ const canopy=(()=>{
     [[0,0,1],[1,0,0],[0,1,0],.85],
     [[0,0,-1],[-1,0,0],[0,1,0],.85]
   ];
-  function grow(bucket,get,lx,y,lz,x,z){
+  function grow(bucket,get,lx,y,lz,x,z,kind=0){
     for(let i=0;i<6;i++){
       const [n,u,v,light]=sides[i];
       const other=get(lx+n[0],y+n[1],lz+n[2]);
@@ -1460,9 +1596,10 @@ const canopy=(()=>{
       }
       function quad(tile,a,b,c,d,shade,tip){
         const batch=bucket(B_LEAF,'canopy'),q=batch.cnt;
-        const l=(tile%2)*.5+.004,t=tile>1?.504:.004;
+        const l=(kind%2)*.5+(tile%2)*.25+.002;
+        const t=(kind>1?.5:0)+(tile>1?.25:0)+.002;
         batch.pos.push(...a,...b,...c,...d);
-        batch.uv.push(l,t+.492,l+.492,t+.492,l+.492,t,l,t);
+        batch.uv.push(l,t+.246,l+.246,t+.246,l+.246,t,l,t);
         batch.br.push(shade,shade,tip,tip);
         batch.idx.push(q,q+1,q+2,q,q+2,q+3);
         batch.cnt+=4;
@@ -1484,7 +1621,7 @@ const canopy=(()=>{
       }
     }
   }
-  return {texture,grow};
+  return {texture,grow,bark};
 })();
 
 function buildMesh(cx,cz,refreshOnly){
@@ -1506,9 +1643,10 @@ function buildMesh(cx,cz,refreshOnly){
   var wP=[],wU=[],wB=[],wI=[],wC=0;
 
   meshSolidVoxels(cx,cz,maxY,bkt);
+  const styles=treeStyles.get(data);
   // Feuilles
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
-    if(getD(lx,y,lz)===B_LEAF)canopy.grow(bkt,getW,lx,y,lz,ox+lx,oz+lz);
+    if(getD(lx,y,lz)===B_LEAF)canopy.grow(bkt,getW,lx,y,lz,ox+lx,oz+lz,styles?.get(lx+CS*(y+CH*lz)));
   }
   // Sous-bois et plantes récoltables
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
@@ -1572,7 +1710,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));

@@ -814,14 +814,25 @@ function schedulePlantRegrowth(wx,wy,wz,blockType){
 function growTreeAt(nx,nz){
   var nh=getH(nx,nz);
   if(nh<SEA_LEVEL||nh>SEA_LEVEL+60||isLake(nx,nz))return;
-  var th=4+Math.floor(Math.random()*4);
-  for(var ty=nh;ty<nh+th&&ty<CHUNK_HEIGHT;ty++)setBlockRaw(nx,ty,nz,B_WOOD);
-  for(var ldx=-2;ldx<=2;ldx++)for(var ldy=-1;ldy<=2;ldy++)for(var ldz=-2;ldz<=2;ldz++){
-    if(Math.abs(ldx)+Math.abs(ldz)+Math.abs(ldy)>3)continue;
-    var lly=nh+th+ldy;if(lly<0||lly>=CHUNK_HEIGHT)continue;
-    if(getBlock(nx+ldx,lly,nz+ldz)===B_AIR)setBlockRaw(nx+ldx,lly,nz+ldz,B_LEAF);
+  const tree=treePlan(nx,nz,nh,getBiome(nx,nz)),size=CHUNK_SIZE;
+  const changed=new Map();
+  function write(x,y,z,id){
+    const cx=Math.floor(x/size),cz=Math.floor(z/size),key=ckey(cx,cz);
+    const data=chunks.get(key);
+    if(!data||y<0||y>=CHUNK_HEIGHT)return;
+    const at=x-cx*size+size*(y+CHUNK_HEIGHT*(z-cz*size));
+    if(data[at]!==B_AIR&&!(id===B_WOOD&&data[at]===B_LEAF))return;
+    data[at]=id;
+    markTree(data,at,tree.kind);
+    changed.set(key,[cx,cz]);
   }
-  rebuildC(Math.floor(nx/CHUNK_SIZE),Math.floor(nz/CHUNK_SIZE));
+  for(let y=nh;y<tree.top;y++){
+    const block=getBlock(nx,y,nz);
+    if(block!==B_AIR&&block!==B_LEAF)return;
+  }
+  for(let y=nh;y<tree.top;y++)write(nx,y,nz,B_WOOD);
+  treeCrown(tree,(x,y,z)=>write(x,y,z,B_LEAF));
+  for(const [cx,cz] of changed.values())rebuildC(cx,cz,true);
 }
 
 // Sapling planté → pousse en arbre après 5 min
