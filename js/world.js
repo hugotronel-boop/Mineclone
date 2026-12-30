@@ -606,6 +606,12 @@ function genChunk(cx,cz){
       }
     }
   }
+  // Les maillages déjà présents ont pu traiter cette région comme du vide.
+  // Une seule actualisation par voisin, même si plusieurs régions arrivent.
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+    const near=chunkMeshes.get(ckey(cx+dx,cz+dz));
+    if(near)near.userData.refreshBorder=true;
+  }
   return data;
 }
 
@@ -1112,6 +1118,11 @@ function setBlock(wx,wy,wz,type){
   if(type===B_AIR&&oldBlock!==B_AIR&&gameStarted)onBlockBreak(oldBlock,wx,wy,wz);
   data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;
   rebuildC(cx,cz);if(lx===0)rebuildC(cx-1,cz);if(lx===CHUNK_SIZE-1)rebuildC(cx+1,cz);if(lz===0)rebuildC(cx,cz-1);if(lz===CHUNK_SIZE-1)rebuildC(cx,cz+1);
+  // Un coin modifié atteint aussi les sommets de la région en diagonale.
+  if((lx===0||lx===CHUNK_SIZE-1)&&(lz===0||lz===CHUNK_SIZE-1)){
+    const dx=cx+(lx===0?-1:1),dz=cz+(lz===0?-1:1);
+    if(chunkMeshes.has(ckey(dx,dz)))rebuildC(dx,dz,true);
+  }
   if(type===B_AIR&&gameStarted)scheduleWaterFlow(wx,wy,wz);
   if(!_collectors)_collectors={};
   var ck=wx+','+wy+','+wz;
@@ -1141,65 +1152,118 @@ function tickWaterFlow(){
     var spread=[[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];for(var si=0;si<spread.length;si++){var sx=wx+spread[si][0],sy=wy+spread[si][1],sz=wz+spread[si][2];if(sy<0||sy>=CHUNK_HEIGHT)continue;var sk=wkey(sx,sy,sz);if(!waterVisited.has(sk)&&getBlock(sx,sy,sz)===B_AIR){waterVisited.add(sk);waterQueue.push([sx,sy,sz,spread[si][1]===-1?depth:depth+1]);}}
   }
 }
-function rebuildC(cx,cz){var key=ckey(cx,cz),old=chunkMeshes.get(key);if(old)scene.remove(old);chunkMeshes.delete(key);buildMesh(cx,cz);}
+function rebuildC(cx,cz,refreshOnly){var key=ckey(cx,cz),old=chunkMeshes.get(key);if(old)scene.remove(old);chunkMeshes.delete(key);buildMesh(cx,cz,refreshOnly);}
 
 function isTransp(b){return b===B_AIR||b===B_WATER||b===B_LEAF||b===B_BERRY_BUSH||b===B_BERRY_EMPTY||b===B_MUSHROOM_BLOCK||b===B_HERB_BLOCK||b===B_NETTLES||b===B_SAPLING||b===B_FENCE||b===B_DOOR||b===B_DOOR_TOP||b===B_CHEST||b===B_GRILL||b===B_TENT||b===B_WATER_COLLECTOR||b===B_WATER_COLLECTOR_FULL||b===B_STAIRS||b===B_BED||b===B_CAMPFIRE||b===B_TORCH||b===B_WALL||b===B_FLOOR||b===B_ROOF||b===B_WALL_NARROW;}
 
-function buildMesh(cx,cz){
+// Grille des cubes opaques avec une bordure d'un voxel, diagonales comprises.
+// La même bordure sert à la visibilité et à l'occlusion des sommets.
+function meshSolidVoxels(cx,cz,maxY,bkt){
+  const size=CHUNK_SIZE,height=CHUNK_HEIGHT,ox=cx*size,oz=cz*size;
+  const X=1,Y=size+2,Z=Y*(maxY+2),origin=X+Y+Z;
+  const grid=new Uint8Array(Z*(size+2));
+  const solid=new Uint8Array(256);
+  for(let id=1;id<256;id++)if(!isTransp(id))solid[id]=id;
+  for(let z=-1;z<=size;z++){
+    const layer=Z*(z+1);
+    grid.fill(B_STONE,layer,layer+Y);
+    for(let x=-1;x<=size;x++){
+      const data=chunks.get(ckey(cx+Math.floor(x/size),cz+Math.floor(z/size)));
+      if(!data)continue;
+      let src=(x+size)%size+size*height*((z+size)%size);
+      let dst=origin+x+z*Z;
+      // Inclure le bloc juste au-dessus du dernier plan de la région.
+      for(let y=0;y<Math.min(height,maxY+1);y++,src+=size,dst+=Y)
+        grid[dst]=solid[data[src]];
+    }
+  }
+
+  // Deux voisins latéraux bouchent déjà le coin, même si la diagonale est vide.
+  function corner(a,b,diag){return a&&b?3:a+b+(diag?1:0);}
+  function faceAO(i,r,c){
+    const loR=+!!grid[i-r],hiR=+!!grid[i+r],loC=+!!grid[i-c],hiC=+!!grid[i+c];
+    return corner(loR,loC,grid[i-r-c]) |
+           corner(hiR,loC,grid[i+r-c])<<2 |
+           corner(hiR,hiC,grid[i+r+c])<<4 |
+           corner(loR,hiC,grid[i-r+c])<<6;
+  }
+
+  // Chaque case contient l'identifiant et quatre niveaux d'occlusion sur 2 bits.
+  // Une fusion n'est possible que si les quatre niveaux coïncident.
+  const mask=new Uint16Array(size*Math.max(maxY,size));
+  function sweep(axis,row,col,depth,rows,sign){
+    const top=axis===Y,plus=sign>0;
+    const face=top?(plus?'top':'bot'):'side',br=top?(plus?1:.45):.72;
+    const reverse=axis===X?!plus:plus;
+    for(let s=0;s<depth;s++){
+      const plane=origin+s*axis,edge=s+(plus?1:0);
+      for(let u=0,k=0;u<rows;u++){
+        let cell=plane+u*row;
+        for(let v=0;v<size;v++,k++,cell+=col){
+          const id=grid[cell],outside=cell+axis*sign;
+          mask[k]=id&&!grid[outside]?id|(faceAO(outside,row,col)<<8):0;
+        }
+      }
+      for(let u=0;u<rows;u++)for(let v=0;v<size;v++){
+        const start=u*size+v,code=mask[start];
+        if(!code)continue;
+        let w=1,h=1;
+        while(v+w<size&&mask[start+w]===code)w++;
+        extend:for(;u+h<rows;h++){
+          for(let j=0;j<w;j++)if(mask[start+h*size+j]!==code)break extend;
+        }
+        for(let j=0;j<h;j++)mask.fill(0,start+j*size,start+j*size+w);
+
+        const b=bkt(code&255,face),q=b.cnt;
+        const a=v+(reverse?w:0),d=v+(reverse?0:w);
+        if(top){
+          b.pos.push(ox+u,edge,oz+a, ox+u+h,edge,oz+a, ox+u+h,edge,oz+d, ox+u,edge,oz+d);
+          b.uv.push(0,w,h,w,h,0,0,0);
+        }else{
+          if(axis===X)b.pos.push(ox+edge,u,oz+a, ox+edge,u+h,oz+a, ox+edge,u+h,oz+d, ox+edge,u,oz+d);
+          else b.pos.push(ox+a,u,oz+edge, ox+a,u+h,oz+edge, ox+d,u+h,oz+edge, ox+d,u,oz+edge);
+          b.uv.push(0,0,0,h,w,h,w,0);
+        }
+        b.br.push(br,br,br,br);
+        const p=code>>8;
+        const a0=p&3,a1=(p>>2)&3,a2=(p>>4)&3,a3=p>>6;
+        if(reverse)b.ao.push(a3,a2,a1,a0);
+        else b.ao.push(a0,a1,a2,a3);
+        // Choisir la diagonale la plus claire pour limiter les traînées sombres.
+        const delta=a0+a2-a1-a3;
+        if(reverse?delta<0:delta>0)b.idx.push(q,q+1,q+3, q+1,q+2,q+3);
+        else b.idx.push(q,q+1,q+2, q,q+2,q+3);
+        b.cnt+=4;
+        v+=w-1;
+      }
+    }
+  }
+  for(const sign of [1,-1]){
+    sweep(Y,X,Z,maxY,size,sign);
+    sweep(X,Y,Z,size,maxY,sign);
+    sweep(Z,Y,X,size,maxY,sign);
+  }
+}
+
+function buildMesh(cx,cz,refreshOnly){
   var key=ckey(cx,cz);if(chunkMeshes.has(key))return;
   var data=genChunk(cx,cz),CS=CHUNK_SIZE,CH=CHUNK_HEIGHT,ox=cx*CS,oz=cz*CS;
   var maxY=0;for(var lx2=0;lx2<CS;lx2++)for(var y2=0;y2<CH;y2++)for(var lz2=0;lz2<CS;lz2++)if(data[lx2+CS*(y2+CH*lz2)]&&y2>maxY)maxY=y2;maxY=Math.min(maxY+2,CH);
   function getD(lx,ly,lz){if(lx<0||lx>=CS||lz<0||lz>=CS||ly<0||ly>=CH)return B_AIR;return data[lx+CS*(ly+CH*lz)];}
   function getW(lx,ly,lz){if(ly<0)return B_STONE;if(ly>=CH)return B_AIR;if(lx>=0&&lx<CS&&lz>=0&&lz<CS)return data[lx+CS*(ly+CH*lz)];return getBlock(ox+lx,ly,oz+lz);}
-  var bkts={};function bkt(id,face){var k=id+'_'+face;if(!bkts[k])bkts[k]={id:id,face:face,pos:[],uv:[],br:[],idx:[],cnt:0};return bkts[k];}
+  var bkts={},batches=[];
+  function bkt(id,face){
+    const k=id+'_'+face;
+    // Les indices WebGL 1 restent sur 16 bits, même sur un relief très découpé.
+    if(!bkts[k]||bkts[k].cnt>=65532){
+      bkts[k]={id,face,pos:[],uv:[],br:[],ao:[],idx:[],cnt:0};
+      batches.push(bkts[k]);
+    }
+    return bkts[k];
+  }
   var wP=[],wU=[],wB=[],wI=[],wC=0;
 
-  // Y faces
-  for(var y=0;y<maxY;y++)for(var faceDir=0;faceDir<2;faceDir++){
-    var ny2=faceDir===0?y+1:y-1,faceName=faceDir===0?'top':'bot',br=faceDir===0?1.0:0.45;
-    var visited=new Uint8Array(CS*CS);
-    for(var lx=0;lx<CS;lx++)for(var lz=0;lz<CS;lz++){
-      var idx2=lx+CS*lz;if(visited[idx2])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
-      if(!isTransp(getW(lx,ny2,lz))){visited[idx2]=1;continue;}
-      var w=1,h=1;
-      while(lz+w<CS&&getD(lx,y,lz+w)===bid&&isTransp(getW(lx,ny2,lz+w))&&!visited[lx+CS*(lz+w)])w++;
-      outer:for(;lx+h<CS;h++){for(var ww=0;ww<w;ww++){if(getD(lx+h,y,lz+ww)!==bid||!isTransp(getW(lx+h,ny2,lz+ww))||visited[(lx+h)+CS*(lz+ww)])break outer;}}
-      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited[(lx+hh)+CS*(lz+ww2)]=1;
-      var b=bkt(bid,faceName),q=b.cnt,wx2=ox+lx,wy2=y+(faceDir===0?1:0),wz2=oz+lz;
-      if(faceDir===0)b.pos.push(wx2,wy2,wz2+w,wx2+h,wy2,wz2+w,wx2+h,wy2,wz2,wx2,wy2,wz2);else b.pos.push(wx2,wy2,wz2,wx2+h,wy2,wz2,wx2+h,wy2,wz2+w,wx2,wy2,wz2+w);
-      b.uv.push(0,w,h,w,h,0,0,0);for(var vi=0;vi<4;vi++)b.br.push(br);b.idx.push(q,q+1,q+2,q,q+2,q+3);b.cnt+=4;
-    }
-  }
-  // X faces
-  for(var lx=0;lx<CS;lx++)for(var faceDir=0;faceDir<2;faceDir++){
-    var nx=faceDir===0?lx+1:lx-1;var visited2=new Uint8Array(CS*maxY);
-    for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
-      var idx3=y*CS+lz;if(visited2[idx3])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
-      if(!isTransp(getW(nx,y,lz))){visited2[idx3]=1;continue;}
-      var w=1,h=1;
-      while(lz+w<CS&&getD(lx,y,lz+w)===bid&&isTransp(getW(nx,y,lz+w))&&!visited2[y*CS+(lz+w)])w++;
-      outer2:for(;y+h<maxY;h++){for(var ww=0;ww<w;ww++){if(getD(lx,y+h,lz+ww)!==bid||!isTransp(getW(nx,y+h,lz+ww))||visited2[(y+h)*CS+(lz+ww)])break outer2;}}
-      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited2[(y+hh)*CS+(lz+ww2)]=1;
-      var b2=bkt(bid,'side'),q2=b2.cnt,wx3=ox+lx+(faceDir===0?1:0),wy3=y,wz3=oz+lz;
-      if(faceDir===0)b2.pos.push(wx3,wy3,wz3,wx3,wy3+h,wz3,wx3,wy3+h,wz3+w,wx3,wy3,wz3+w);else b2.pos.push(wx3,wy3,wz3+w,wx3,wy3+h,wz3+w,wx3,wy3+h,wz3,wx3,wy3,wz3);
-      b2.uv.push(0,0,0,h,w,h,w,0);for(var vi=0;vi<4;vi++)b2.br.push(0.72);b2.idx.push(q2,q2+1,q2+2,q2,q2+2,q2+3);b2.cnt+=4;
-    }
-  }
-  // Z faces
-  for(var lz=0;lz<CS;lz++)for(var faceDir=0;faceDir<2;faceDir++){
-    var nz=faceDir===0?lz+1:lz-1;var visited3=new Uint8Array(CS*maxY);
-    for(var y=0;y<maxY;y++)for(var lx=0;lx<CS;lx++){
-      var idx4=y*CS+lx;if(visited3[idx4])continue;var bid=getD(lx,y,lz);if(!bid||bid===B_WATER||bid===B_LEAF||bid===B_MUSHROOM_BLOCK||bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY||bid===B_HERB_BLOCK||bid===B_NETTLES||bid===B_SAPLING||bid===B_FENCE||bid===B_DOOR||bid===B_DOOR_TOP||bid===B_CHEST||bid===B_GRILL||bid===B_TENT||bid===B_WATER_COLLECTOR||bid===B_WATER_COLLECTOR_FULL||bid===B_STAIRS||bid===B_BED||bid===B_CAMPFIRE||bid===B_TORCH||bid===B_WALL||bid===B_FLOOR||bid===B_ROOF||bid===B_WALL_NARROW)continue;
-      if(!isTransp(getW(lx,y,nz))){visited3[idx4]=1;continue;}
-      var w=1,h=1;
-      while(lx+w<CS&&getD(lx+w,y,lz)===bid&&isTransp(getW(lx+w,y,nz))&&!visited3[y*CS+(lx+w)])w++;
-      outer3:for(;y+h<maxY;h++){for(var ww=0;ww<w;ww++){if(getD(lx+ww,y+h,lz)!==bid||!isTransp(getW(lx+ww,y+h,nz))||visited3[(y+h)*CS+(lx+ww)])break outer3;}}
-      for(var hh=0;hh<h;hh++)for(var ww2=0;ww2<w;ww2++)visited3[(y+hh)*CS+(lx+ww2)]=1;
-      var b3=bkt(bid,'side'),q3=b3.cnt,wx4=ox+lx,wy4=y,wz4=oz+lz+(faceDir===0?1:0);
-      if(faceDir===0)b3.pos.push(wx4+w,wy4,wz4,wx4+w,wy4+h,wz4,wx4,wy4+h,wz4,wx4,wy4,wz4);else b3.pos.push(wx4,wy4,wz4,wx4,wy4+h,wz4,wx4+w,wy4+h,wz4,wx4+w,wy4,wz4);
-      b3.uv.push(0,0,0,h,w,h,w,0);for(var vi=0;vi<4;vi++)b3.br.push(0.72);b3.idx.push(q3,q3+1,q3+2,q3,q3+2,q3+3);b3.cnt+=4;
-    }
-  }
+  meshSolidVoxels(cx,cz,maxY,bkt);
   // Feuilles
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
     if(getD(lx,y,lz)!==B_LEAF)continue;var wx5=ox+lx,wz5=oz+lz;
@@ -1290,14 +1354,15 @@ function buildMesh(cx,cz){
     }
   }
   var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
-  for(var bk in bkts){
-    var b=bkts[bk];if(!b.cnt)continue;
+  for(const b of batches){
+    if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
     var tex=SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
     geo.setAttribute('brightness',new THREE.Float32BufferAttribute(b.br,1));
+    if(b.ao.length)geo.setAttribute('ao',{array:new Uint8Array(b.ao),itemSize:1});
     geo.index=new Uint16Array(b.idx);
     group.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})));
   }
@@ -1650,7 +1715,7 @@ function buildMesh(cx,cz){
     mg.position.set(ox+mlx+0.5+jx,my,oz+mlz+0.5+jz);
     group.add(mg);
   }
-scene.add(group);chunkMeshes.set(key,group);if(gameStarted){trySpawnAnimalsInChunk(cx,cz);if(typeof spawnPebblesInChunk==='function')spawnPebblesInChunk(cx,cz);
+scene.add(group);chunkMeshes.set(key,group);if(gameStarted&&!refreshOnly){trySpawnAnimalsInChunk(cx,cz);if(typeof spawnPebblesInChunk==='function')spawnPebblesInChunk(cx,cz);
   // Spawn guerriers dans les villages si pas encore fait
   if(genChunk._villageSpawns){
     for(var vsi=0;vsi<genChunk._villageSpawns.length;vsi++){

@@ -85,11 +85,11 @@ var THREE = (function () {
   const surfaceVS=`
     attribute vec3 aPos;
     attribute vec2 aUV;
-    attribute float aBr;
+    attribute float aBr, aAO;
     uniform mat4 uVP, uModel;
     uniform float uFogNear, uFogFar;
     varying mediump vec2 vUV;
-    varying mediump float vFog, vBr;
+    varying mediump float vFog, vBr, vAO;
     #ifdef RELIEF
     attribute vec3 aT, aB;
     uniform vec3 uCamera;
@@ -101,6 +101,7 @@ var THREE = (function () {
       vFog=clamp((gl_Position.w-uFogNear)/(uFogFar-uFogNear),0.,1.);
       vUV=aUV;
       vBr=aBr;
+      vAO=aAO;
       #ifdef RELIEF
       vEye=uCamera-world.xyz;
       vT=mat3(uModel)*aT;
@@ -114,7 +115,7 @@ var THREE = (function () {
     uniform vec3 uFogColor;
     uniform float uUseColor, uAmbient;
     varying vec2 vUV;
-    varying float vFog, vBr;
+    varying float vFog, vBr, vAO;
     #ifdef RELIEF
     uniform sampler2D uNormalMap;
     uniform float uMapped, uRange;
@@ -164,7 +165,8 @@ var THREE = (function () {
       vec4 col=uColor;
       if(uUseColor<.5){
         col=texture2D(uTex,vUV);
-        float br=clamp(vBr+uAmbient,0.,1.);
+        // L'occlusion atténue la lumière ambiante, avant les reflets et la torche.
+        float br=clamp(vBr+uAmbient,0.,1.)*(1.-vAO);
         #ifdef RELIEF
         if(uMapped>.5 && vBr<1.8)col.rgb=illuminate(col.rgb,br);
         else
@@ -189,7 +191,7 @@ var THREE = (function () {
     const loc=this._loc={
       vp:uniform('uVP'),model:uniform('uModel'),fogNear:uniform('uFogNear'),fogFar:uniform('uFogFar'),
       fogColor:uniform('uFogColor'),color:uniform('uColor'),useColor:uniform('uUseColor'),ambient:uniform('uAmbient'),
-      pos:attribute('aPos'),uv:attribute('aUV'),br:attribute('aBr'),t:attribute('aT'),b:attribute('aB'),
+      pos:attribute('aPos'),uv:attribute('aUV'),br:attribute('aBr'),ao:attribute('aAO'),t:attribute('aT'),b:attribute('aB'),
       sun:uniform('uSun'),lamp:uniform('uLamp'),camera:uniform('uCamera'),range:uniform('uRange'),mapped:uniform('uMapped')
     };
     this.sunDirection=new Vector3(.65,.68,-.35).normalize();
@@ -357,7 +359,7 @@ var THREE = (function () {
   BufferGeometry.prototype={setAttribute:function(name,attr){this.attributes[name]=attr;return this;},setIndex:function(idx){this.index=idx;return this;},dispose:function(){}};
 
   // Les sommets sont propres à chaque face. Deux vecteurs unitaires signés
-  // occupent six octets, plus deux octets d'alignement par sommet.
+  // occupent six octets, plus un pour l'occlusion et un pour l'alignement.
   function packAxes(data,pos,uv,indices){
     const count=indices?indices.length:pos.length/3;
     for(let i=0;i<count;i+=3){
@@ -423,6 +425,11 @@ var THREE = (function () {
         interleaved[i*8+3]=uvArr[i*2];interleaved[i*8+4]=uvArr[i*2+1];interleaved[i*8+5]=brArr[i];
       }
       packAxes(new Int8Array(interleaved.buffer),posArr,uvArr,geo.index);
+      // Octet libre après la tangente. 0 à 40 % d'ombre, sans élargir le sommet.
+      if(geo.attributes.ao){
+        const ao=geo.attributes.ao.array,bytes=new Uint8Array(interleaved.buffer);
+        for(let i=0;i<n;i++)bytes[32*i+27]=ao[i]*34;
+      }
       if(geo.shared){bufs.context=gl;geo._glBuf=bufs;}
       bufs.vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bufs.vbo);gl.bufferData(gl.ARRAY_BUFFER,interleaved,gl.STATIC_DRAW);bufs.count=n;
       if(geo.index){bufs.ibo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);var idx=geo.index instanceof Array?new Uint16Array(geo.index):geo.index;gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);bufs.icount=idx.length;}
@@ -451,6 +458,7 @@ var THREE = (function () {
       gl.enableVertexAttribArray(loc.pos);gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,stride,0);
       gl.enableVertexAttribArray(loc.uv);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,stride,12);
       gl.enableVertexAttribArray(loc.br);gl.vertexAttribPointer(loc.br,1,gl.FLOAT,false,stride,20);
+      gl.enableVertexAttribArray(loc.ao);gl.vertexAttribPointer(loc.ao,1,gl.UNSIGNED_BYTE,true,stride,27);
       if(loc.relief){
         gl.enableVertexAttribArray(loc.t);gl.vertexAttribPointer(loc.t,3,gl.BYTE,true,stride,24);
         gl.enableVertexAttribArray(loc.b);gl.vertexAttribPointer(loc.b,3,gl.BYTE,true,stride,28);

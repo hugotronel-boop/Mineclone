@@ -1055,7 +1055,29 @@ function movePlayer(dt){
     }
   }
 }
-function updateChunks(){var pcx=Math.floor(player.pos.x/CHUNK_SIZE),pcz=Math.floor(player.pos.z/CHUNK_SIZE);for(var ddx=-RENDER_DIST;ddx<=RENDER_DIST;ddx++)for(var ddz=-RENDER_DIST;ddz<=RENDER_DIST;ddz++){var cx2=pcx+ddx,cz2=pcz+ddz;if(!chunkMeshes.has(ckey(cx2,cz2)))buildMesh(cx2,cz2);}chunkMeshes.forEach(function(mesh,key){var p=key.split(','),cx3=parseInt(p[0]),cz3=parseInt(p[1]);if(Math.abs(cx3-pcx)>RENDER_DIST+2||Math.abs(cz3-pcz)>RENDER_DIST+2){scene.remove(mesh);chunkMeshes.delete(key);chunks.delete(key);}});}
+function updateChunks(){
+  const px=Math.floor(player.pos.x/CHUNK_SIZE),pz=Math.floor(player.pos.z/CHUNK_SIZE);
+  // Préparer les données voisines avant les faces pour éviter des coutures
+  // dépendantes de l'ordre de chargement, y compris au croisement de 4 régions.
+  const pending=[];
+  for(let dx=-RENDER_DIST;dx<=RENDER_DIST;dx++)for(let dz=-RENDER_DIST;dz<=RENDER_DIST;dz++){
+    const x=px+dx,z=pz+dz;
+    if(chunkMeshes.has(ckey(x,z)))continue;
+    genChunk(x,z);
+    pending.push([x,z]);
+  }
+  for(const [x,z] of pending)buildMesh(x,z);
+  chunkMeshes.forEach((mesh,key)=>{
+    const {cx,cz,refreshBorder}=mesh.userData;
+    if(Math.abs(cx-px)>RENDER_DIST+2||Math.abs(cz-pz)>RENDER_DIST+2){
+      scene.remove(mesh);
+      chunkMeshes.delete(key);
+      chunks.delete(key);
+    }else if(refreshBorder){
+      rebuildC(cx,cz,true);
+    }
+  });
+}
 
 // ── Controls ───────────────────────────────────────────────
 var keys={},mouseLocked=false,gameStarted=false,jumpHeld=false,_flyActive=false,_lastSpaceTime=0;
