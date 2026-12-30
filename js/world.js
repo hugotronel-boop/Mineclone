@@ -1245,6 +1245,156 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
   }
 }
 
+// Une texture commune et un seul lot de géométrie par région pour les plantes.
+const wildPlants=(()=>{
+  let atlas;
+  function texture(){
+    if(atlas)return atlas;
+    const cv=document.createElement('canvas');
+    cv.width=cv.height=64;
+    const pen=cv.getContext('2d');
+    // Feuilles nervurées. Chaque ligne donne la demi-largeur en pixels.
+    const shapes=[
+      [1,2,3,3,4,5,5,6,6,6,5,5,4,3,2,1],
+      [1,2,3,2,5,4,6,5,7,5,7,6,5,4,2,1],
+      [1,3,4,6,7,7,7,7,7,7,6,6,5,4,3,1],
+      [1,2,3,4,5,6,7,7,7,7,7,6,5,4,2,1]
+    ];
+    const greens=[
+      ['#184c36','#248044','#58af40','#b5dd58'],
+      ['#174738','#237143','#418f3e','#90c647'],
+      ['#163e31','#236335','#3e9139','#94c84a'],
+      ['#23512a','#489036','#85bd38','#d0e958']
+    ];
+    for(let i=0;i<4;i++)for(let y=0;y<16;y++){
+      const w=shapes[i][y],colors=greens[i];
+      for(let x=8-w;x<8+w;x++){
+        const d=Math.abs(x-7.5);
+        const vein=x===7||((y+Math.floor(d*.6))%5===0&&d<w-1);
+        let shade=x<8?2:1;
+        if(y>11||x===7+w)shade--;
+        if(vein||y<3)shade++;
+        pen.fillStyle=colors[Math.min(3,shade)];
+        pen.fillRect(i*16+x,y,1,1);
+      }
+    }
+    // Tiges, écorce, baies, cœur des fleurs.
+    ['#649531','#88502b','#c3133c','#f63240','#ffc021'].forEach((color,i)=>{
+      const x=(i%4)*16,y=16+16*Math.floor(i/4);
+      pen.fillStyle=color;pen.fillRect(x,y,16,16);
+      pen.fillStyle=['#a6cb44','#bf8740','#ff6f54','#ffac75','#fff177'][i];
+      if(i<2)pen.fillRect(x+3,y,3,16);
+      else pen.fillRect(x+3,y+3,5,4);
+    });
+    // Corolle découpée à huit pétales.
+    for(let x=0;x<16;x++)for(let y=0;y<16;y++){
+      const r=Math.hypot(x-7.5,y-7.5),a=Math.atan2(y-7.5,x-7.5);
+      if(r>6.3+1.6*Math.cos(8*a))continue;
+      pen.fillStyle=r<3?'#ffc42b':r<5?'#ffe9b2':'#fffdf3';
+      pen.fillRect(16+x,32+y,1,1);
+    }
+    SurfaceNoise.paint(cv,'leaf',791);
+    atlas=new THREE.CanvasTexture(cv,'leaf');
+    return atlas;
+  }
+
+  function grow(bucket,id,x,y,z){
+    const berry=id===B_BERRY_BUSH||id===B_BERRY_EMPTY;
+    const angle=hash(x,z,SEED+361)*Math.PI*2;
+    const scale=.86+.14*hash(x,z,SEED+362);
+    const ox=x+.5,oz=z+.5;
+    // Coordonnées locales en fractions de bloc. Le moteur dessine les deux côtés.
+    function quad(tile,a,b,c,d,light,v0=1,v1=0){
+      const batch=bucket(-1,'plant'),q=batch.cnt;
+      for(const pt of [a,b,c,d]){
+        batch.pos.push(ox+pt[0]*scale,y+pt[1]*scale,oz+pt[2]*scale);
+        batch.br.push(light);
+      }
+      const u=(tile%4)*16+.5,v=Math.floor(tile/4)*16+.5;
+      const t=(v+15*v0)/64,s=(v+15*v1)/64;
+      batch.uv.push(u/64,t,(u+15)/64,t,(u+15)/64,s,u/64,s);
+      batch.idx.push(q,q+1,q+2,q,q+2,q+3);
+      batch.cnt+=4;
+    }
+    function offset(p,angle,r,h){
+      return [p[0]+Math.cos(angle)*r,p[1]+h,p[2]+Math.sin(angle)*r];
+    }
+    function ring(p,w){
+      return [[-w,w],[w,w],[w,-w],[-w,-w]].map(([dx,dz])=>[p[0]+dx,p[1],p[2]+dz]);
+    }
+    function stem(a,b,w,tile,closed=false){
+      const base=ring(a,w),tip=ring(b,w);
+      for(let i=0;i<4;i++){
+        const next=(i+1)%4;
+        quad(tile,base[i],base[next],tip[next],tip[i],i%2 ? .83 : .96);
+      }
+      quad(tile,...tip,1);
+      if(closed)quad(tile,...base,.72);
+    }
+    function fruit(pt,r,tile){
+      stem([pt[0],pt[1]-r,pt[2]],[pt[0],pt[1]+r,pt[2]],r,tile,true);
+    }
+    function leaf(p,a,len,rise,width,tile,arch){
+      const mid=offset(p,a,len*.5,rise*.55+arch),end=offset(p,a,len,rise);
+      const side=a+Math.PI/2,w=width*.5;
+      const L=q=>offset(q,side,-w,-w*.16),R=q=>offset(q,side,w,w*.16);
+      quad(tile,L(p),R(p),R(mid),L(mid),.88,1,.5);
+      quad(tile,L(mid),R(mid),R(end),L(end),1,.5,0);
+    }
+    const root=[0,0,0],turn=2.39996;
+    if(berry){
+      const fork=[0,.18,0];
+      stem(root,fork,.052,5);
+      for(let i=0;i<6;i++){
+        const a=angle+i*turn,h=i===5 ? .78 : .41+.055*i;
+        const tip=offset(fork,a,i===5 ? .02 : .225,h-fork[1]);
+        stem(fork,tip,.027,5);
+        for(let j=0;j<6;j++){
+          const base=offset(tip,a,0,-.045*(j%3));
+          leaf(base,a+j*turn,.21,j<3 ? .12 : -.135,.19,i===5&&j<3?3:2,.047);
+        }
+        if(id===B_BERRY_BUSH&&i<5){
+          const cluster=offset(tip,a,.153,-.086);
+          stem(tip,cluster,.016,4);
+          fruit(offset(cluster,a+1.57,.048,.01),.05,7);
+          fruit(offset(cluster,a-1.57,.05,.032),.046,6);
+          fruit(offset(cluster,a,.013,-.072),.042,6);
+        }
+      }
+    }else if(id===B_SAPLING){
+      stem(root,[0,.65,0],.039,5);
+      for(let j=0;j<17;j++)
+        leaf([0,.23+j*.026,0],angle+j*turn,.37-j*.011,.07+j*.009,.234,j<8?2:3,.06);
+    }else if(id===B_NETTLES){
+      for(let i=0;i<3;i++){
+        const a=angle+i*turn,h=.84-i*.135;
+        const tip=offset(root,a,.08+i*.065,h);
+        stem(root,tip,.017,4);
+        for(let j=0;j<4;j++){
+          const p=tip.map(n=>n*(.26+j*.21));
+          for(let k=0;k<2;k++)
+            leaf(p,a+j*1.57+k*Math.PI,.23-j*.036,.045+j*.022,.136-j*.015,1,.045);
+        }
+      }
+    }else{
+      // Rosette basse et fleurs à des hauteurs décalées.
+      for(let j=0;j<14;j++){
+        const f=j/14;
+        leaf(root,angle+j*turn,.41-f*.27,.045+f*.32,.145,0,.07);
+      }
+      for(let j=0;j<3;j++){
+        const a=angle+2.094*j,tip=offset(root,a,.14+j*.032,.54-.066*j);
+        stem(root,tip,.014,4);
+        const petals=ring(tip,.116);
+        for(const v of petals)v[1]-=((v[2]-tip[2])*Math.sin(a)+(v[0]-tip[0])*Math.cos(a))*.34;
+        quad(9,...petals,1);
+        fruit(offset(tip,a,0,.024),.035,8);
+      }
+    }
+  }
+  return {grow,texture};
+})();
+
 function buildMesh(cx,cz,refreshOnly){
   var key=ckey(cx,cz);if(chunkMeshes.has(key))return;
   var data=genChunk(cx,cz),CS=CHUNK_SIZE,CH=CHUNK_HEIGHT,ox=cx*CS,oz=cz*CS;
@@ -1271,35 +1421,11 @@ function buildMesh(cx,cz,refreshOnly){
     for(var di=0;di<6;di++){var ld=LD[di];if(!isTransp(getW(lx+ld.dx,y+ld.dy,lz+ld.dz)))continue;var bl=bkt(B_LEAF,'side'),ql=bl.cnt;for(var vi=0;vi<4;vi++){var vc=ld.c[vi];bl.pos.push(wx5+vc[0],y+vc[1],wz5+vc[2]);bl.uv.push(vi===0||vi===3?0:1,vi<2?1:0);bl.br.push(ld.br);}bl.idx.push(ql,ql+1,ql+2,ql,ql+2,ql+3);bl.cnt+=4;}
   }
 
-  // Plantes (buisson de baies + champignon) — billboard en croix
+  // Sous-bois et plantes récoltables
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
     var bid=getD(lx,y,lz);
     if(bid!==B_BERRY_BUSH&&bid!==B_BERRY_EMPTY&&bid!==B_HERB_BLOCK&&bid!==B_NETTLES&&bid!==B_SAPLING)continue;
-    var wpx=ox+lx,wpz=oz+lz;
-    // Hauteur selon le type : buisson = 0.8 bloc, champignon = 0.7 bloc
-    var ph=(bid===B_BERRY_BUSH||bid===B_BERRY_EMPTY)?1.0:bid===B_NETTLES?0.9:bid===B_HERB_BLOCK?0.55:0.7;
-    // 2 quads croisés = forme X vue de dessus (comme les herbes de Minecraft)
-    var crosses=[
-      // quad A : diagonale /
-      {x0:0,z0:0,x1:1,z1:1},{x0:0,z0:1,x1:1,z1:0}
-    ];
-    for(var ci=0;ci<2;ci++){
-      var cr=crosses[ci];
-      var bp=bkt(bid,'side');var qp=bp.cnt;
-      // 4 sommets : bas-gauche, bas-droite, haut-droite, haut-gauche
-      bp.pos.push(
-        wpx+cr.x0, y,    wpz+cr.z0,
-        wpx+cr.x1, y,    wpz+cr.z1,
-        wpx+cr.x1, y+ph, wpz+cr.z1,
-        wpx+cr.x0, y+ph, wpz+cr.z0
-      );
-      bp.uv.push(0,1, 1,1, 1,0, 0,0);
-      for(var vi=0;vi<4;vi++)bp.br.push(1.0);
-      bp.idx.push(qp,qp+1,qp+2, qp,qp+2,qp+3);
-      // Face arrière (double-face)
-      bp.idx.push(qp+2,qp+1,qp, qp+3,qp+2,qp);
-      bp.cnt+=4;
-    }
+    wildPlants.grow(bkt,bid,ox+lx,y,oz+lz);
   }
   // Eau
   var WATER_TOP=0.875;
@@ -1357,7 +1483,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
