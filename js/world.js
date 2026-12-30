@@ -649,19 +649,10 @@ function genChunk(cx,cz){
     });
   }
   for(var vi2=0;vi2<genChunk._villages.length;vi2++){var vill=genChunk._villages[vi2],villCx=Math.floor(vill.x/CS),villCz=Math.floor(vill.z/CS);if(Math.abs(cx-villCx)<=2&&Math.abs(cz-villCz)<=2)genVillage(data,idx,cx,cz,villCx,villCz,vill.x,vill.h,vill.z,vill.plan);}
-  if(getIsland(ox+8,oz+8)===1&&hash(cx*1.7,cz*2.3,SEED+9999)>0.9978){
-    var tooNearVill=false;
-    if(genChunk._villages){
-      for(var rv=0;rv<genChunk._villages.length;rv++){
-        var rdx=genChunk._villages[rv].x-(ox+8),rdz=genChunk._villages[rv].z-(oz+8);
-        if(rdx*rdx+rdz*rdz<90*90){tooNearVill=true;break;}
-      }
-    }
-    if(!tooNearVill){
-      var rh=getH(ox+8,oz+8);
-      if(rh>SEA_LEVEL+2&&rh<SEA_LEVEL+30)genRuin(data,idx,6,rh,6,cx,cz);
-    }
-  }
+  const sites=genChunk._villages;
+  if(!sites.ruins)sites.ruins=ruinSites(sites);
+  const ruin=sites.ruins.get(key);
+  if(ruin)genRuin(data,idx,ruin.h,cx,cz,ruin.kind);
   // Appliquer les blocs modifiés (sauvegarde) sur ce chunk
   if(_modifiedBlocks){
     var cs2=CHUNK_SIZE,ch2=CHUNK_HEIGHT;
@@ -777,7 +768,8 @@ const campArt=(()=>{
     const cv=document.createElement('canvas');cv.width=cv.height=128;
     const c=cv.getContext('2d');
     const colors=[[107,69,41],[183,142,78],[118,109,56],[139,83,49],
-      [228,209,161],[46,30,24],[165,48,30],[189,156,98],[110,51,35],[121,122,104]];
+      [228,209,161],[46,30,24],[165,48,30],[189,156,98],[110,51,35],[121,122,104],
+      [124,99,73],[76,130,41],[85,79,63],[167,98,57],[104,123,128]];
     colors.forEach((rgb,i)=>{
       for(let y=0;y<32;y++)for(let x=0;x<32;x++){
         const straw=i>=1&&i<=3;
@@ -785,6 +777,10 @@ const campArt=(()=>{
         if(straw&&y>26+Math.floor(hash(x,0,i)*6))continue;
         let f=.73+.34*t+.16*strand;
         if(straw)f+=.46*strand-.23-.18*(y%10)/10;
+        if(i===10||i===12)f+=.37*hash(x,4,8)-.25;
+        if(i===11)f+=.6*hash(x>>2,y>>2,9)-.23;
+        if(i===13&&((x+y)%23<2||x<2))f*=.55;
+        if(i===14)f+=.22*Math.sin(x*1.5)-.25*hash(x>>2,y>>3,6);
         if(i===0)f+=.42*hash(x,1,6)-.21;
         if(i===7&&((y+x)%5===0))f-=.23;
         if(i===8&&Math.abs(x-16)>13+t*3)continue;
@@ -832,6 +828,7 @@ const campArt=(()=>{
       }
       beam([a,h-.14,b+.19],[a,h-.065,b+.19],.065,5,.025);
     }
+    if(part.type==='ruin')return drawRuin(shape,beam,face,rand);
     if(part.type==='rail'){
       beam([0,0,0],[.04,1.15,0],.115);
       for(const h of [.39,.81])beam([0,h,part.first?0:-.5],[0,h,part.last?0:.5],.083);
@@ -923,107 +920,196 @@ const campArt=(()=>{
   }
   return {draw,texture};
 })();
-function genRuin(data,idx,lx,rh,lz,cx,cz){
-  var CS2=CHUNK_SIZE;
-  function set(x,y,z,t){if(x<0||x>=CS2||z<0||z>=CS2||y<0||y>=CHUNK_HEIGHT)return;data[idx(x,y,z)]=t;}
-  function hsh(a,b,c){return hash(a,b,SEED+(c||0));}
-  // garder la ruine dans le chunk
-  var maxS=Math.min(8,CS2-lx-1,CS2-lz-1);
-  if(maxS<5)return;
-  var rsize=5+Math.floor(hsh(lx,lz,777)*(maxS-4));
-  var ruinType=Math.floor(hsh(lx*2.3,lz*1.7,888)*3);
-  var mid=Math.floor(rsize/2);
-
-  // Sol brisé commun
-  for(var ds=0;ds<rsize;ds++)for(var dd=0;dd<rsize;dd++){
-    var fl=hsh(lx+ds,lz+dd,100);
-    if(fl>0.35)set(lx+ds,rh-1,lz+dd,fl>0.75?B_GRAVEL:B_STONE);
-    if(fl>0.88)set(lx+ds,rh,lz+dd,B_GRAVEL); // débris
+// Garder les sites déjà présents, puis compléter les îles qui en ont moins de six.
+// L'ordre dépend de la graine et non de l'ordre de chargement des régions.
+function ruinSites(villages){
+  const sites=[],reserve=[],size=CHUNK_SIZE;
+  const radius=Math.ceil(ISLE_A.r*1.15/size)+1;
+  for(let cx=-radius;cx<=radius;cx++)for(let cz=-radius;cz<=radius;cz++){
+    const score=hash(cx*1.7,cz*2.3,SEED+9999);
+    if(score<=.98)continue;
+    const x=cx*size+8,z=cz*size+8;
+    if(getIsland(x,z)!==1||villages.some(v=>(v.x-x)**2+(v.z-z)**2<90*90))continue;
+    const h=getH(x,z);
+    if(h<=SEA_LEVEL+2||h>=SEA_LEVEL+30)continue;
+    const site={cx,cz,x,z,h,score};
+    if(score>.9978)sites.push(site);
+    else if(!isLake(x,z)&&x*x+z*z>80*80)reserve.push(site);
   }
+  reserve.sort((a,b)=>b.score-a.score);
+  for(const site of reserve){
+    if(sites.length>=6)break;
+    if(sites.every(s=>(site.x-s.x)**2+(site.z-s.z)**2>=64*64))sites.push(site);
+  }
+  const first=Math.floor(hash(781,33,SEED)*6);
+  sites.sort((a,b)=>b.score-a.score);
+  return new Map(sites.map((s,i)=>[ckey(s.cx,s.cz),{h:s.h,kind:(first+i)%6}]));
+}
 
-  if(ruinType===1){
-    // Temple : colonnes cassées, autel, dalles manquantes, mousse
-    var pillar=[[0,0],[rsize-1,0],[0,rsize-1],[rsize-1,rsize-1]];
-    for(var pi=0;pi<4;pi++){
-      var px=lx+pillar[pi][0],pz=lz+pillar[pi][1];
-      var ph=1+Math.floor(hsh(px,pz,210)*5); // 1-5, irrégulier
-      for(var py=0;py<ph;py++)set(px,rh+py,pz,py===ph-1&&hsh(px,py,211)>0.5?B_GRAVEL:B_STONE);
-      if(hsh(px,pz,212)>0.55)set(px,rh+ph,pz,B_LEAF); // lierre
-      if(ph>=3){set(px+ (pi%2? -1:1),rh+1,pz,B_STONE);} // morceau tombé
+function genRuin(data,idx,rh,cx,cz,kind){
+  // L'ancien générateur plaçait le coffre au milieu d'un carré commençant en 6,6.
+  const span=5+Math.floor(hash(6,6,SEED+777)*4);
+  const oldType=Math.floor(hash(6*2.3,6*1.7,SEED+888)*3);
+  const center=6+Math.floor((oldType===2?Math.min(span,6):span)/2);
+  const chestY=oldType===1?1:0,chestZ=oldType===1?1:0;
+  const dir=Math.floor(hash(cx,cz,SEED+5831)*4),[dx,dz]=campAxes[dir];
+  const ax=center,az=center+chestZ;
+  const local=(u,h,v)=>idx(ax+dz*u+dx*v,rh+h,az-dx*u+dz*v);
+  const noise=(u,v,n)=>hash(cx*16+u,cz*16+v,SEED+n);
+  function put(u,h,v,id){
+    const at=local(u,h,v);
+    treeStyles.get(data)?.delete(at);
+    data[at]=id;
+  }
+  // Irrégularités du sol autour du plancher, passage libre face au coffre.
+  for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++){
+    if(u*u+v*v>18&&v!==4)continue;
+    const wx=cx*16+ax+dz*u+dx*v,wz=cz*16+az-dx*u+dz*v;
+    const ground=getH(wx,wz);
+    for(let y=ground-1;y<rh-1;y++)put(u,y-rh,v,B_DIRT);
+    for(let y=rh;y<=Math.max(ground+12,rh+8)&&y<CHUNK_HEIGHT;y++)
+      if(data[local(u,y-rh,v)])put(u,y-rh,v,B_AIR);
+    const n=noise(u,v,17),inside=Math.abs(u)<=2&&Math.abs(v)<=2;
+    put(u,-1,v,inside?(n<.22?B_GRAVEL:B_DIRT):(n<.78?B_GRASS:B_DIRT));
+    if(!inside&&Math.abs(u)>1&&n<.22)put(u,0,v,n<.06?B_MUSHROOM_BLOCK:B_NETTLES);
+  }
+  const posts=[
+    [[-2,-2],[-2,2],[2,-2],[2,1]],
+    [[-2,-2],[2,-2],[2,2]],
+    [[-2,-2],[-2,1],[2,2],[2,-2]],
+    [[-2,-2],[2,-2],[-2,2],[2,2]],
+    [[-2,-2],[-2,1],[2,-2]],
+    [[-2,-2],[-2,1],[2,-2],[2,1]]
+  ];
+  for(const [u,v] of posts[kind])put(u,0,v,B_FENCE);
+  if(kind===0||kind===4){
+    const walls=kind===0?[2,1,1,1,5]:[3,3,2,2,1];
+    walls.forEach((height,i)=>{
+      for(let y=0;y<height;y++)put(i-2,y,-2,B_STONE);
+    });
+    if(kind===4)for(let v=-1;v<=2;v++)for(let y=0;y<3-Math.ceil((v+1)*.7);y++)put(-2,y,v,B_STONE);
+  }
+  if(kind===0||kind===5)put(-1,0,1,B_BED);
+  if(kind===1||kind===3)put(2,0,-1,B_STUMP);
+  if(kind===4)put(-2,3,-2,B_LEAF);
+  if(kind===5)put(-3,0,-1,B_LEAF);
+  if(kind===2)put(-1,0,-1,B_GRAVEL);
+  const anchor=local(0,0,-2);
+  // Poteau central ou mur porteur : la charpente tombe si son support est retiré.
+  if(!data[anchor])put(0,0,-2,B_FENCE);
+  const parts=new Map();
+  parts.set(anchor,{type:'ruin',support:data[anchor],shape:kind,dir,
+    x:cx*16+ax-2*dx+.5,y:rh,z:cz*16+az-2*dz+.5});
+  campParts.set(data,parts);
+  if(chestY)put(0,0,0,B_STONE);
+  put(0,chestY,0,B_CHEST);
+  put(1,0,-1,B_MUSHROOM_BLOCK);
+}
+
+// Six charpentes brisées, dans le repère du poteau arrière.
+function drawRuin(kind,beam,face,rand){
+  const wood=kind===2?5:10;
+  function log(a,b,w=.2,t=wood){beam(a,b,w,t);}
+  function post(x,z,h){log([x,0,z],[x+.07,z===4?h-.12:h,z],.26);}
+  function plank(a,b,w=.32,t=10){beam(a,b,w,t,.085);}
+  function gable(z,h){
+    for(const s of [-1,1])log([s*2.35,h-1.95,z],[0,h,z]);
+    log([-2,h-1.7,z],[2,h-1.7,z],.16);
+  }
+  function slats(side,h,from,to,tile){
+    for(let i=from;i<to;i++){
+      const z=i*.41-.3;
+      const n=rand(i+side*23);
+      if(n<.12&&i>1)continue;
+      const span=i===to-1?1.12:2.08+n*.39;
+      beam([0,h+.08,z],[span*side,h+.08-span*.83,z],.395,tile,.1);
     }
-    // Autel
-    set(lx+mid,rh,lz+mid,B_STONE);
-    set(lx+mid,rh+1,lz+mid,B_STONE);
-    set(lx+mid,rh+2,lz+mid,B_TORCH);
-    set(lx+mid,rh+1,lz+mid+1,B_CHEST);
-    // Marches cassées
-    set(lx+mid-1,rh,lz+mid-2,B_STAIRS);
-    set(lx+mid,rh,lz+mid-2,B_STAIRS);
-    if(hsh(lx,lz,213)>0.4)set(lx+mid+1,rh,lz+mid-1,B_STAIRS);
-    // Colonnes intérieures écroulées
-    set(lx+mid-2,rh,lz+1,B_STONE);
-    set(lx+mid-2,rh+1,lz+1,B_GRAVEL);
-    set(lx+2,rh,lz+mid+1,B_STONE);
-  } else if(ruinType===2){
-    // Tour / puits effondré
-    var tw=Math.min(rsize,6);
-    for(var rw=0;rw<tw;rw++)for(var rd=0;rd<tw;rd++){
-      var edge=(rw===0||rd===0||rw===tw-1||rd===tw-1);
-      if(!edge){
-        if(hsh(lx+rw,lz+rd,300)>0.5)set(lx+rw,rh-1,lz+rd,B_GRAVEL);
-        continue;
-      }
-      // un côté presque absent (mur tombé)
-      if(rd===tw-1&&hsh(lx,lz,301)>0.4)continue;
-      var wallH2=1+Math.floor(hsh(lx+rw,lz+rd,302)*5);
-      if(rw===0)wallH2=Math.max(wallH2,3); // un mur encore debout
-      for(var ry2=0;ry2<wallH2;ry2++){
-        if(hsh(lx+rw,ry2+lz,303)<0.18)continue; // trous
-        set(lx+rw,rh+ry2,lz+rd,hsh(lx+rw,ry2,304)>0.85?B_GRAVEL:B_STONE);
-      }
-      if(wallH2>=3&&hsh(lx+rw,lz+rd,305)>0.6)set(lx+rw,rh+wallH2,lz+rd,B_LEAF);
+  }
+  // Quelques lames de plancher et un tas de gravats hors de l'entrée.
+  for(let i=0;i<9;i++){
+    const a=rand(50+i);
+    if(a>.26)plank([-2,.046,.33+i*.4],[a*3.8-1.5,.046,.33+i*.4],.37,wood);
+  }
+  for(let i=0;i<13;i++){
+    const x=1.35+rand(70+i)*1.7,z=2.2+rand(95+i)*2.1;
+    beam([x,0,z],[x,.1+rand(38+i)*.31,z],.17+rand(31+i)*.38,kind===2?5:9);
+  }
+  if(kind===0){
+    // Cabane du trappeur : cheminée, fenêtre ouverte et demi-toit.
+    post(-2,0,2.85);post(-2,4,2.85);post(2,3,1.15);
+    gable(0,4.55);log([0,4.55,0],[0,4.45,3.8]);
+    log([-2,2.85,0],[-2,2.83,4]);log([-2,2.75,3.4],[0,4.46,3.4]);
+    slats(-1,4.55,0,11,10);slats(1,4.55,0,4,12);
+    for(let i=0;i<8;i++){
+      const h=1.1+i*.21;
+      if(i<2||i>5)log([-2,h,0],[2,h,0],.21);
+      else for(const s of [-1,1])log([s*.72,h,0],[s*2,h,0],.21);
     }
-    // Poutres restantes
-    set(lx+1,rh+2,lz,B_WOOD);set(lx+2,rh+2,lz,B_WOOD);
-    set(lx,rh+3,lz+1,B_WOOD);
-    // Coffre sous les débris
-    set(lx+Math.floor(tw/2),rh,lz+Math.floor(tw/2),B_CHEST);
-    set(lx+Math.floor(tw/2),rh+1,lz+Math.floor(tw/2),B_GRAVEL);
-    set(lx+1,rh,lz+1,B_TORCH);
-  } else {
-    // Maison en ruine : 2-3 murs, toit effondré, porte, végétation
-    var missingWall=Math.floor(hsh(lx,lz,400)*4); // 0=N 1=E 2=S 3=W tombé
-    for(var rw=0;rw<rsize;rw++)for(var rd=0;rd<rsize;rd++){
-      var n=rd===0,s=rd===rsize-1,w=rw===0,e=rw===rsize-1;
-      if(!(n||s||w||e))continue;
-      if((missingWall===0&&n)||(missingWall===1&&e)||(missingWall===2&&s)||(missingWall===3&&w)){
-        if(hsh(lx+rw,lz+rd,401)>0.35)set(lx+rw,rh,lz+rd,B_GRAVEL); // gravats du mur
-        continue;
-      }
-      var wallH=1+Math.floor(hsh(lx+rw*3,lz+rd,402)*4);
-      // ouverture de porte
-      if(n&&rw===mid){set(lx+rw,rh,lz+rd,B_AIR);set(lx+rw,rh+1,lz+rd,B_AIR);continue;}
-      for(var ry=0;ry<wallH;ry++){
-        if(hsh(lx+rw,ry+lz+rd*7,403)<0.22)continue;
-        var blk=B_STONE;
-        if(hsh(lx+rw,ry,404)>0.78)blk=B_GRAVEL;
-        else if(hsh(lx+rw,ry,405)>0.9)blk=B_WOOD; // poutre
-        set(lx+rw,rh+ry,lz+rd,blk);
-      }
-      if(wallH>=2&&hsh(lx+rw,lz+rd,406)>0.55)set(lx+rw,rh+wallH,lz+rd,B_LEAF);
+    for(let i=0;i<6;i++)log([-2,.15+i*.24,0],[-2,.15+i*.24,3.9],.24);
+    log([2,1,3],[.85,.13,4.7],.24);
+  }else if(kind===1){
+    // Bivouac : toile déchirée et mât avant couché.
+    post(-2,0,2);post(0,0,3.65);post(2,0,1.8);
+    log([-2,2,0],[0,3.6,0]);log([2,1.8,0],[0,3.6,0]);
+    log([0,3.6,0],[1.8,1.55,4.1]);log([1.8,1.55,4.1],[2,.1,4]);
+    for(const s of [-1,1])for(let i=0;i<8;i++){
+      if(i>=4&&s<0)continue;
+      const point=(t,r)=>[1.8*t+(s*2.5-1.8*t)*r,(3.6-2.05*t)*(1-r)+.12*r,4.1*t];
+      const r=(i===3||i===5)?.53:.92+rand(i)*.08;
+      face(13,point(i/8,r),point((i+1)/8,r),point((i+1)/8,0),point(i/8,0));
     }
-    // Toit effondré à l'intérieur
-    for(var i=1;i<rsize-1;i++){
-      if(hsh(lx+i,lz,410)>0.45)set(lx+i,rh,lz+1,B_STAIRS);
-      if(hsh(lx+i,lz,411)>0.55)set(lx+i,rh,lz+2,B_WOOD);
-      if(hsh(lx,lz+i,412)>0.7)set(lx+1,rh+1,lz+i,B_WOOD);
+    log([-2.5,.11,4.7],[.25,.13,3.9],.14);
+    log([-2.5,.1,4.7],[0,3.6,0],.04,7);
+  }else if(kind===2){
+    // Refuge incendié : pignons noircis, solives à nu, cendres.
+    post(-2,0,3.2);post(2,0,3.2);post(-2,3,2.6);post(2,4,1.5);post(0,0,4.8);
+    gable(0,4.8);log([0,4.8,0],[.15,4,3.25]);
+    for(let i=0;i<10;i++)log([-2+i*.43,0,0],[-2+i*.43,.9+rand(i)*2.1,0],.36);
+    log([-2,3,0],[-2,2.55,3.35]);
+    for(let i=1;i<=3;i++)log([0,4.8-i*.25,i],[-2.2,2.95-.17*i,i],.15);
+    log([0,4.35,2],[2.5,.14,3.6],.3);
+    for(let i=0;i<5;i++)plank([1,.15,i*.71],[2.2,.29,1.4+i*.71],.29,5);
+  }else if(kind===3){
+    // Poste de guet : plancher incliné et échelle privée de barreaux.
+    post(-2,0,5.3);post(2,0,5.3);post(-2,4,3.5);post(2,4,1.3);post(0,0,4);
+    for(const s of [-1,1]){
+      log([s*2,4,0],[s*2,3.12,4],.26);
+      log([s*2,.1,0],[s*2,3.1,4],.17);
     }
-    // Intérieur
-    set(lx+mid,rh,lz+mid,B_CHEST);
-    if(hsh(lx,lz,420)>0.4)set(lx+mid-1,rh,lz+mid,B_TORCH);
-    if(hsh(lx,lz,421)>0.5)set(lx+1,rh,lz+rsize-2,B_NETTLES);
-    if(hsh(lx,lz,422)>0.45)set(lx+rsize-2,rh,lz+1,B_MUSHROOM_BLOCK);
-    if(hsh(lx,lz,423)>0.5)set(lx+2,rh,lz+mid,B_STUMP);
+    log([-2,5.15,0],[2,5.15,0]);log([-2,4,0],[2,4,0]);
+    for(let i=0;i<10;i++){
+      const z=.4*i;
+      plank([-2.28,4.1-z*.22,z],[i>5?-.4:2.3,4.1-z*.22,z],.385,i%3?10:12);
+    }
+    for(const x of [-2,-1.23])log([x,0,5.1],[x,3.3,3.7],.12);
+    for(const i of [1,2,4,6,7])log([-2,.41*i,5.1-.174*i],[-1.23,.41*i,5.1-.174*i],.11);
+    log([2,1.2,4],[1.55,3.18,3.8],.17);
+  }else if(kind===4){
+    // Appentis du carrier : mur de pierre, étais et tôle oxydée.
+    post(2,0,3);post(-2,3,2.5);
+    log([-2,3.18,0],[2,3.18,0]);log([-2,2.4,3],[.58,2.35,3.46],.27);log([.58,2.35,3.46],[2.25,.18,4],.24);
+    for(let i=0;i<8;i++){
+      const x=-2.2+i*.5;
+      plank([x,3.28,-.35],[x,2.43-.06*i-(i>5?.62*(i-5):0),3.3+rand(i)*.6],.49,14);
+    }
+    for(let i=0;i<5;i++)log([1.7,.12+i*.19,0],[2.25,.12+i*.19,1.85],.17);
+  }else{
+    // Abri repris par le sous-bois : charpente en A et pans couverts de mousse.
+    post(0,0,4.35);
+    for(const z of [0,1.7,3.45]){
+      for(const s of [-1,1])log([s*2.42,.05,z],[-s*.16,4.6,z],.23);
+      log([-1,2.9,z],[1,2.9,z],.13);
+    }
+    log([0,4.35,-.3],[0,4.35,4.1]);
+    for(const s of [-1,1])for(let i=0;i<11;i++){
+      if(i>4&&i<9&&s>0)continue;
+      const z=i*.39-.27;
+      plank([0,4.47,z],[2.49*s,.1+rand(i)*.42,z],.39,i%3?11:12);
+    }
+    for(let i=0;i<8;i++){
+      const z=rand(i)*3.3;
+      log([-.66,3.13,z],[-.74,2-rand(i)*1.5,z],.074,11);
+    }
   }
 }
 
@@ -1747,7 +1833,7 @@ function buildMesh(cx,cz,refreshOnly){
   meshSolidVoxels(cx,cz,maxY,bkt);
   const props=campParts.get(data);
   if(props)for(const [at,part] of props){
-    if(data[at]===(part.type==='fire'?B_CAMPFIRE:B_FENCE)){
+    if(data[at]===(part.support??(part.type==='fire'?B_CAMPFIRE:B_FENCE))){
       campArt.draw(bkt,part);
       maxY=Math.max(maxY,part.y+7);
     }
