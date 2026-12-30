@@ -1395,6 +1395,98 @@ const wildPlants=(()=>{
   return {grow,texture};
 })();
 
+// Couronne des arbres : cœur ajouré et rameaux inclinés sur les faces libres.
+// Une seule texture pour le feuillage entier, partagée entre les régions.
+const canopy=(()=>{
+  let atlas;
+  function texture(){
+    if(atlas)return atlas;
+    const cv=document.createElement('canvas');
+    cv.width=cv.height=128;
+    const pen=cv.getContext('2d'),leaves=wildPlants.texture()._cv;
+    pen.imageSmoothingEnabled=false;
+    function stamp(x,y,a,w,h,light){
+      pen.save();
+      pen.translate(x,y);
+      pen.rotate(a);
+      pen.drawImage(leaves,light?48:32,0,16,16,-w/2,-h,w,h);
+      pen.restore();
+    }
+    // Une tuile dense et trois variantes de rameaux aux pointes plus claires.
+    pen.save();
+    pen.beginPath();pen.rect(0,0,64,64);pen.clip();
+    for(let i=0;i<55;i++){
+      const x=hash(i,3,17)*76-6,y=hash(i,7,9)*76-6;
+      stamp(x,y,hash(i,5,11)*6.28,16,18,i>31&&i%3===0);
+    }
+    pen.restore();
+    for(let k=1;k<=3;k++){
+      pen.save();
+      pen.translate((k%2)*64,k>1?64:0);
+      pen.beginPath();pen.rect(0,0,64,64);pen.clip();
+      pen.fillStyle='#644927';pen.fillRect(30,18,4,46);
+      for(let j=0;j<3;j++){
+        for(const side of [-1,1]){
+          const r=hash(k,j,side);
+          stamp(32,59-j*13+side*2,side*(1.15-.23*j+r*.26),22,25+r*8,j===2||r>.76);
+        }
+      }
+      stamp(32,30,(k-2)*.24,24,29,k!==2);
+      pen.restore();
+    }
+    atlas=new THREE.CanvasTexture(cv,'leaf');
+    return atlas;
+  }
+
+  // Normale, axe transversal, axe vertical local, luminosité.
+  const sides=[
+    [[0,1,0],[1,0,0],[0,0,-1],1],
+    [[0,-1,0],[1,0,0],[0,0,1],.62],
+    [[1,0,0],[0,0,-1],[0,1,0],.85],
+    [[-1,0,0],[0,0,1],[0,1,0],.85],
+    [[0,0,1],[1,0,0],[0,1,0],.85],
+    [[0,0,-1],[-1,0,0],[0,1,0],.85]
+  ];
+  function grow(bucket,get,lx,y,lz,x,z){
+    for(let i=0;i<6;i++){
+      const [n,u,v,light]=sides[i];
+      const other=get(lx+n[0],y+n[1],lz+n[2]);
+      if(other===B_LEAF||!isTransp(other))continue;
+      const salt=SEED+y*43+i*7;
+      const r=hash(x,z,salt),s=hash(x,z,salt+1);
+      const center=[x+.5+n[0]*.5,y+.5+n[1]*.5,z+.5+n[2]*.5];
+      function point(a,b,c){
+        return center.map((d,j)=>d+a*u[j]+b*v[j]+c*n[j]);
+      }
+      function quad(tile,a,b,c,d,shade,tip){
+        const batch=bucket(B_LEAF,'canopy'),q=batch.cnt;
+        const l=(tile%2)*.5+.004,t=tile>1?.504:.004;
+        batch.pos.push(...a,...b,...c,...d);
+        batch.uv.push(l,t+.492,l+.492,t+.492,l+.492,t,l,t);
+        batch.br.push(shade,shade,tip,tip);
+        batch.idx.push(q,q+1,q+2,q,q+2,q+3);
+        batch.cnt+=4;
+      }
+      const core=light*(.78+.14*r);
+      quad(0,point(-.5,-.5,0),point(.5,-.5,0),point(.5,.5,0),point(-.5,.5,0),core,core);
+      if(other!==B_AIR)continue;
+      // Les rameaux pendent sur les flancs et s'ouvrent en éventail sur la cime.
+      for(let j=0;j<2;j++){
+        const sign=j?1:-1,noise=j?r:s;
+        const a=sign*(.13+.14*noise),b=sign*(.14+.16*r);
+        const dir=i<2?sign:(j&&s>.57?1:-1);
+        const end=a+sign*(.28-.46*noise),h=b+dir*(.27+.32*noise);
+        const reach=.26+.19*(j?s:r),w=.26+.08*noise;
+        quad(1+Math.floor(3*noise),
+          point(a-w,b,-.06),point(a+w,b,-.06),
+          point(end+w,h+.31*(s-.5),reach),point(end-w,h-.31*(s-.5),reach),
+          light*.72,Math.min(1,light*1.17));
+      }
+    }
+  }
+  return {texture,grow};
+})();
+
 function buildMesh(cx,cz,refreshOnly){
   var key=ckey(cx,cz);if(chunkMeshes.has(key))return;
   var data=genChunk(cx,cz),CS=CHUNK_SIZE,CH=CHUNK_HEIGHT,ox=cx*CS,oz=cz*CS;
@@ -1416,11 +1508,8 @@ function buildMesh(cx,cz,refreshOnly){
   meshSolidVoxels(cx,cz,maxY,bkt);
   // Feuilles
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
-    if(getD(lx,y,lz)!==B_LEAF)continue;var wx5=ox+lx,wz5=oz+lz;
-    var LD=[{dx:0,dy:1,dz:0,c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]],br:1.0},{dx:0,dy:-1,dz:0,c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]],br:0.45},{dx:1,dy:0,dz:0,c:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]],br:0.72},{dx:-1,dy:0,dz:0,c:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]],br:0.72},{dx:0,dy:0,dz:1,c:[[1,0,1],[1,1,1],[0,1,1],[0,0,1]],br:0.72},{dx:0,dy:0,dz:-1,c:[[0,0,0],[0,1,0],[1,1,0],[1,0,0]],br:0.72}];
-    for(var di=0;di<6;di++){var ld=LD[di];if(!isTransp(getW(lx+ld.dx,y+ld.dy,lz+ld.dz)))continue;var bl=bkt(B_LEAF,'side'),ql=bl.cnt;for(var vi=0;vi<4;vi++){var vc=ld.c[vi];bl.pos.push(wx5+vc[0],y+vc[1],wz5+vc[2]);bl.uv.push(vi===0||vi===3?0:1,vi<2?1:0);bl.br.push(ld.br);}bl.idx.push(ql,ql+1,ql+2,ql,ql+2,ql+3);bl.cnt+=4;}
+    if(getD(lx,y,lz)===B_LEAF)canopy.grow(bkt,getW,lx,y,lz,ox+lx,oz+lz);
   }
-
   // Sous-bois et plantes récoltables
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
     var bid=getD(lx,y,lz);
@@ -1483,7 +1572,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
