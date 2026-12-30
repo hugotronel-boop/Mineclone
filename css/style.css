@@ -2293,3 +2293,35 @@ display: none !important;
 #cook-progress-bar.fb-cook{box-shadow:0 0 12px rgba(255,140,0,0.7);}
 #hearts-row,#food-row,#thirst-row{transition:transform .15s;}
 
+
+/* Zone réservée aux sept cases et au nom de la sélection. */
+@media (pointer: coarse) {
+  :root {
+    --hud-base: calc(8px + env(safe-area-inset-bottom, 0px));
+    --hud-slot: min(44px, (100vw - 34px) / 7);
+    --hud-above: calc(var(--hud-base) + var(--hud-slot) + 27px);
+    --hud-right: calc(12px + env(safe-area-inset-right, 0px));
+  }
+  #hotbar { bottom: var(--hud-base); }
+  #hotbar-row-main .slot { width: var(--hud-slot); height: var(--hud-slot); }
+  #hotbar-row-main canvas { width: min(34px, 94%); height: auto; }
+  #block-name { bottom: calc(var(--hud-above) - 22px); line-height: 16px; white-space: nowrap; }
+  #survival-bars { bottom: var(--hud-above); }
+  #block-arrows { right: var(--hud-right); bottom: var(--hud-above); }
+  #action-btns { bottom: calc(var(--hud-above) + 54px); right: var(--hud-right); gap: 8px; }
+  #action-btns .action-btn { width: clamp(44px, 7vh, 60px); height: clamp(44px, 7vh, 60px); }
+  #joystick-zone { min-height: calc(var(--hud-above) + 100px); }
+  #joystick-base { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: var(--hud-above); }
+  #btn-lock { left: calc(32px + env(safe-area-inset-left, 0px)); bottom: calc(var(--hud-above) + 100px); }
+}
+@media (pointer: coarse) and (max-width: 366px) {
+  #survival-bars > div { gap: 1px; }
+  #survival-bars > div > * { width: 15px; font-size: 13px; }
+  #block-arrows { gap: 3px; right: 6px; }
+  .arrow-btn { width: 38px; }
+  #joystick-base { left: 6px; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #action-btns { display: grid; grid-template-columns: repeat(2,44px); gap: 6px; }
+  #joystick-zone { min-height: calc(var(--hud-above) + 96px); }
+}

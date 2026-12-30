@@ -30,6 +30,28 @@ function saveHudPositions(){
   _ls.set(HUD_STORAGE_KEY,JSON.stringify(data));
 }
 
+function clearHudPosition(el){
+  for(const key of ['position','left','top','right','bottom'])el.style[key]='';
+}
+
+// Les anciennes sauvegardes pouvaient détacher les quatre boutons du groupe
+// même sans déplacement. Conserver les positions valides sans écraser la sauvegarde.
+function fitMobileHud(){
+  if(!isMobile||HUD_EDIT_MODE)return;
+  const ids=['btn-break','btn-jump','btn-crouch','btn-place','block-arrows'];
+  const controls=ids.map(id=>document.getElementById(id));
+  if(!controls.some(el=>el.style.position==='fixed'))return;
+  const bar=document.getElementById('hotbar').getBoundingClientRect();
+  const gauges=document.getElementById('survival-bars').getBoundingClientRect();
+  const bounds=controls.map(el=>el.getBoundingClientRect());
+  const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  if(bounds.some((r,i)=>r.left<0||r.right>innerWidth||r.top<0||r.bottom>bar.top-22||
+      overlaps(r,gauges)||bounds.slice(i+1).some(other=>overlaps(r,other)))){
+    controls.forEach(clearHudPosition);
+  }
+}
+window.addEventListener('resize',()=>requestAnimationFrame(fitMobileHud));
+
 function loadHudPositions(){
   try{
     var raw=_ls.get(HUD_STORAGE_KEY,null);
@@ -39,6 +61,7 @@ function loadHudPositions(){
       var el=document.getElementById(id);
       if(!el)continue;
       var p=data[id];
+      if(!p||![p.top,p.left,p.right,p.bottom].some(v=>v&&v!=='auto'))continue;
       // Passer en position fixed absolue
       el.style.position='fixed';
       if(p.left){el.style.left=p.left;el.style.right='auto';}
@@ -197,6 +220,7 @@ function exitHudEdit(){
     p.style.zIndex=p._hudPrevZ||'';delete p._hudPrevZ;
   }
   _hudRaisedParents=[];
+  fitMobileHud();
 }
 
 // Boutons éditeur
@@ -217,6 +241,7 @@ function showHudEditBtn(){
   var el=document.getElementById('btn-hud-edit');
   if(el&&isMobile)el.classList.add('visible');
   loadHudPositions();
+  requestAnimationFrame(fitMobileHud);
 }
 
 
@@ -421,6 +446,50 @@ function itemSurface(id){
   return itemTextures.get(id);
 }
 
+// Les blocs utilisent les textures du terrain. Les coordonnées des faces
+// latérales du cube sont redressées pour garder l'écorce verticale.
+const dropModels=new Map();
+function dropModel(id){
+  if(dropModels.has(id))return dropModels.get(id);
+  const solid=(id>=B_GRASS&&id<=B_IRON&&id!==B_WATER&&id!==B_LEAF)||id===B_STUMP;
+  let geometry,map;
+  if(solid){
+    const faces=TEX[id],cv=document.createElement('canvas');
+    cv.width=cv.height=64;
+    const ctx=cv.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    [faces.top,faces.bot||faces.top,faces.side].forEach((tex,i)=>{
+      ctx.drawImage(tex._cv,(i%2)*32,(i>>1)*32,32,32);
+    });
+    map=new THREE.CanvasTexture(cv,faces.side.surface||'item');
+    geometry=new THREE.BoxGeometry(.32,.32,.32);
+    const uv=geometry.attributes.uv.array;
+    for(let i=0;i<uv.length;i+=2){
+      const face=Math.floor(i/12),u=uv[i],v=uv[i+1];
+      uv[i]=(face<2?u+face:v)*.5;
+      uv[i+1]=(face<2?v:2-u)*.5;
+    }
+  }else{
+    map=itemSurface(id);
+    geometry=new THREE.PlaneGeometry(.42,.42);
+  }
+  geometry.shared=true;
+  const model={geometry,material:new THREE.MeshBasicMaterial({map}),solid};
+  dropModels.set(id,model);
+  return model;
+}
+
+// Une seule silhouette par objet, orientée face à la caméra, même en plongée.
+function orientDrops(){
+  const view=camera._view.e;
+  for(const drop of FB.drops){
+    const m=drop.mesh.matrix;
+    if(!m)continue;
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)m[i*4+j]=view[j*4+i];
+    m[12]=drop.x;m[13]=drop.y;m[14]=drop.z;m[15]=1;
+  }
+}
+
 function spawnWorldDrop(id,qty,x,y,z){
   if(!id||!qty)return;
   _fbInit();
@@ -429,9 +498,9 @@ function spawnWorldDrop(id,qty,x,y,z){
     if(old&&old.mesh&&_fbGroup)_fbGroup.remove(old.mesh);
     FB.drops.shift();
   }
-  var tex=itemSurface(id);
-  var mat=new THREE.MeshBasicMaterial({map:tex});
-  var mesh=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.32,0.32),mat);
+  const model=dropModel(id);
+  const mesh=new THREE.Mesh(model.geometry,model.material);
+  if(!model.solid)mesh.matrix=new Float32Array(16);
   mesh.position.set(x,y,z);
   _fbGroup.add(mesh);
   var k=fbMat(id);
@@ -441,7 +510,7 @@ function spawnWorldDrop(id,qty,x,y,z){
     x:x,y:y,z:z,
     vx:(Math.random()-0.5)*1.6, vy:3.2+(heavy?0.4:1.2), vz:(Math.random()-0.5)*1.6,
     life:22, magnet:false, bounce:heavy?0.18:0.42, g:heavy?22:16,
-    spin:(Math.random()-0.5)*4
+    radius:model.solid ? .16 : .21,spin:model.solid?(Math.random()-.5)*2:0
   });
 }
 
@@ -495,8 +564,8 @@ function fbUpdate(dt){
       (function(){
         var ix=Math.floor(dr.x),iz=Math.floor(dr.z),iy=Math.floor(dr.y);
         gy=iy-8;
-        for(var yy=iy;yy>iy-10;yy--){if(typeof isSolid==='function'&&isSolid(ix,yy,iz)){gy=yy+1.14;break;}}
-        if(gy===iy-8)gy=(typeof getH==='function'?getH(ix,iz):dr.y-1)+1.05;
+        for(var yy=iy;yy>iy-10;yy--){if(typeof isSolid==='function'&&isSolid(ix,yy,iz)){gy=yy+1+dr.radius+.015;break;}}
+        if(gy===iy-8)gy=(typeof getH==='function'?getH(ix,iz):dr.y-1)+1+dr.radius+.015;
       })();
       if(dr.y<gy){
         dr.y=gy;dr.vy=Math.abs(dr.vy)*dr.bounce;
@@ -870,6 +939,7 @@ function animate(now){
   document.getElementById('mode-hud').textContent=false?'✈️ Créatif':'⚔️ Survie';
   if(!invOpen){var _look=raycast();if(typeof refreshPlaceBtn==='function')refreshPlaceBtn(_look);}
   
+  orientDrops();
   renderer.render(scene,camera,now);
 
   // Loot float btn
