@@ -226,7 +226,7 @@ function renderMap(){
     if(!_fogGrid[vfog.fz*FOG_W+vfog.fx])continue;
     var vp=toS(genChunk._villages[vi].x,genChunk._villages[vi].z);
     ctx.fillStyle='#ffdd00';ctx.fillRect(vp.sx-3,vp.sy-1,6,2);ctx.fillRect(vp.sx-1,vp.sy-3,2,6);
-    ctx.font='9px monospace';ctx.fillStyle='#ffee88';ctx.fillText('Village',vp.sx+5,vp.sy-3);
+    ctx.font='9px monospace';ctx.fillStyle='#ffee88';ctx.fillText(genChunk._villages[vi].name||'Village',vp.sx+5,vp.sy-3);
   }
 
   // ── 4. Marqueur de mort — point rouge toujours visible ──────

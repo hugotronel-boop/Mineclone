@@ -642,8 +642,13 @@ function genChunk(cx,cz){
     addVillages(1,3,ISLE_A.cx,ISLE_A.cz,250,540,170);
     addVillages(2,1,ISLE_B.cx,ISLE_B.cz,40,110,80);
     addVillages(3,1,ISLE_C.cx,ISLE_C.cz,40,110,80);
+    const first=Math.floor(hash(11,33,SEED)*villagePlans.length);
+    genChunk._villages.forEach((v,i)=>{
+      v.plan=(i+first)%villagePlans.length;
+      v.name=villagePlans[v.plan].name;
+    });
   }
-  for(var vi2=0;vi2<genChunk._villages.length;vi2++){var vill=genChunk._villages[vi2],villCx=Math.floor(vill.x/CS),villCz=Math.floor(vill.z/CS);if(Math.abs(cx-villCx)<=2&&Math.abs(cz-villCz)<=2)genVillage(data,idx,cx,cz,villCx,villCz,vill.x,vill.h,vill.z);}
+  for(var vi2=0;vi2<genChunk._villages.length;vi2++){var vill=genChunk._villages[vi2],villCx=Math.floor(vill.x/CS),villCz=Math.floor(vill.z/CS);if(Math.abs(cx-villCx)<=2&&Math.abs(cz-villCz)<=2)genVillage(data,idx,cx,cz,villCx,villCz,vill.x,vill.h,vill.z,vill.plan);}
   if(getIsland(ox+8,oz+8)===1&&hash(cx*1.7,cz*2.3,SEED+9999)>0.9978){
     var tooNearVill=false;
     if(genChunk._villages){
@@ -668,6 +673,7 @@ function genChunk(cx,cz){
         var _lx2=_mx-x0,_lz2=_mz-z0;
         const at=_lx2+cs2*(_my+ch2*_lz2);
         treeStyles.get(data)?.delete(at);
+        villagePaint.get(data)?.delete(at);
         data[at]=_modifiedBlocks[_mk];
       }
     }
@@ -681,148 +687,202 @@ function genChunk(cx,cz){
   return data;
 }
 
-function genVillage(data,idx,cx,cz,vcx,vcz,vwx,vh,vwz){
-  var CS2=CHUNK_SIZE;
-  function sb(wx,wy,wz,type){var lx=wx-cx*CS2,lz=wz-cz*CS2;if(lx<0||lx>=CS2||lz<0||lz>=CS2||wy<0||wy>=CHUNK_HEIGHT)return;data[idx(lx,wy,lz)]=type;}
-  function hsh(a,b,c){return hash(a,b,SEED+(c||0));}
-  var R=14;
-
-  // Terrasse du camp (niveau vh) : terre battue, pas un parking de gravier
-  for(var fx=-R;fx<=R;fx++)for(var fz=-R;fz<=R;fz++){
-    if(fx*fx+fz*fz>R*R+8)continue;
-    var gh=getH(vwx+fx,vwz+fz);
-    if(vh>gh){for(var fy=gh;fy<vh;fy++)sb(vwx+fx,fy,vwz+fz,B_DIRT);}
-    var rr=hsh(vwx+fx,vwz+fz,11);
-    sb(vwx+fx,vh,vwz+fz,rr>0.62?B_GRAVEL:B_DIRT);
-    sb(vwx+fx,vh+1,vwz+fz,B_AIR);
-    sb(vwx+fx,vh+2,vwz+fz,B_AIR);
-    sb(vwx+fx,vh+3,vwz+fz,B_AIR);
+// Les cinq plans sont distribués sans répétition, dans l'ordre des sites.
+const villagePlans=[
+  {name:'Fort Braise',color:[161,44,31],rx:14,rz:14,cut:0,gates:[0,2]},
+  {name:'Cercle du Soleil',color:[212,124,20],rx:14,rz:14,cut:8,gates:[0,1,2,3]},
+  {name:'Halle des Pins',color:[28,118,92],rx:12,rz:16,cut:3,gates:[0,2,3]},
+  {name:'Temple du Serpent',color:[118,56,146],rx:15,rz:13,cut:5,gates:[0,1,3]},
+  {name:'Les Deux Tours',color:[32,95,162],rx:16,rz:12,cut:2,gates:[0,1,3]}
+];
+const villagePaint=new WeakMap(),villageTextures=[];
+function villageTexture(code){
+  if(villageTextures[code])return villageTextures[code];
+  const k=Math.floor(code/2),rgb=villagePlans[k].color;
+  const cv=document.createElement('canvas');cv.width=cv.height=16;
+  const ctx=cv.getContext('2d');
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const u=Math.abs(x-7.5),v=Math.abs(y-7.5);
+    const symbol=[
+      u<=(y-2)*.44&&y<13&&(u>1||y<9),
+      Math.abs(Math.hypot(u,v)-4)<1||u+v<=1.5||((u<1||v<1)&&u+v>=6),
+      (y>=3&&y<=11&&u<=1+(y-3)%4&&u<=y-2)||(y>=10&&y<=13&&u<1),
+      Math.abs(x-(y<6?10:y>9?5:15-y))<=1&&v<6||((y===3||y===12)&&u<3),
+      (u>=2&&u<=4&&v<=5)||(v<1&&u<=4)
+    ][k];
+    const trim=(code%2)&&(symbol||v===7.5);
+    const tone=.9+hash(x,y,112)*.19-(y%4===0?.19:0);
+    ctx.fillStyle=trim?'#ffe3a2':'rgb('+rgb.map(c=>Math.round(c*tone)).join(',')+')';
+    ctx.fillRect(x,15-y,1,1);
   }
+  return villageTextures[code]=new THREE.CanvasTexture(cv,'bark');
+}
 
-  // Chemins vers les portes
-  for(var p=-R;p<=R;p++){
-    sb(vwx,vh,vwz+p,B_GRAVEL);sb(vwx+1,vh,vwz+p,B_DIRT);
-    sb(vwx+p,vh,vwz,B_GRAVEL);sb(vwx+p,vh,vwz+1,B_DIRT);
+function genVillage(data,idx,cx,cz,vcx,vcz,vwx,vh,vwz,kind=0){
+  const plan=villagePlans[kind],{rx,rz,cut,gates}=plan,size=CHUNK_SIZE;
+  const turn=Math.floor(hash(vwx,vwz,SEED+710)*4);
+  const ax=[1,0,-1,0][turn],az=[0,1,0,-1][turn];
+  const ox=vwx-cx*size,oz=vwz-cz*size;
+  if(ox< -19||oz< -19||ox>=size+19||oz>=size+19)return;
+  const paint=new Map();
+  villagePaint.set(data,paint);
+  const tint=-1,crest=-2;
+  function put(x,h,z,id){
+    const a=ox+ax*x-az*z,b=oz+az*x+ax*z,y=vh+h;
+    if(a<0||b<0||a>=size||b>=size||y<0||y>=CHUNK_HEIGHT)return;
+    const at=idx(a,y,b);
+    treeStyles.get(data)?.delete(at);
+    if(id<0)paint.set(at,kind*2+(id===crest?1:0));
+    else paint.delete(at);
+    data[at]=id<0?B_WOOD:id;
   }
-
-  // Palissade irrégulière (pieux de hauteurs différentes, pointes)
-  function isGate(a){return Math.abs(a)<=1;}
-  for(var pa=-R;pa<=R;pa++){
-    var sides=[[vwx+pa,vwz-R],[vwx+pa,vwz+R],[vwx-R,vwz+pa],[vwx+R,vwz+pa]];
-    for(var si=0;si<4;si++){
-      var sx=sides[si][0],sz=sides[si][1];
-      if(isGate(pa))continue;
-      var stake=3+Math.floor(hsh(sx,sz,21)*4);
-      sb(sx,vh,sz,B_STONE);
-      for(var ph2=1;ph2<stake;ph2++)sb(sx,vh+ph2,sz,B_WOOD);
-      if(hsh(sx,sz,22)>0.45)sb(sx,vh+stake,sz,B_FENCE);
-      if(hsh(sx,sz,23)>0.82)sb(sx,vh+stake,sz,B_TORCH);
-      if(hsh(sx,sz,24)>0.7)sb(sx,vh+Math.floor(stake*0.6),sz+((si<2)?(si===0?-1:1):0),B_LEAF);
+  function post(x,z,h,id=B_WOOD){
+    for(let i=1;i<=h;i++)put(x,i,z,id);
+  }
+  function inside(x,z){
+    return Math.abs(x)<=rx&&Math.abs(z)<=rz&&Math.abs(x)+Math.abs(z)<=rx+rz-cut;
+  }
+  const axes=[[0,1],[1,0],[0,-1],[-1,0]];
+  // Ne terrasser que les colonnes de la région courante.
+  for(let a=0;a<size;a++)for(let b=0;b<size;b++){
+    const x=(a-ox)*ax+(b-oz)*az,z=(b-oz)*ax-(a-ox)*az;
+    const u=Math.abs(x),v=Math.abs(z);
+    const side=v>=rz?z>0?0:2:x>0?1:3;
+    const opening=gates.includes(side)&&(side%2?v:u)<=1;
+    const outside=Math.max(u-rx,v-rz);
+    if(!inside(x,z)&&!(opening&&outside>0&&outside<=3))continue;
+    const ground=getH(a+cx*size,b+cz*size);
+    const floor=outside>0?Math.max(-outside,Math.min(outside,ground-1-vh)):0;
+    for(let y=ground-1;y<vh+floor;y++)put(x,y-vh,z,B_DIRT);
+    for(let y=vh+floor+1;y<=Math.max(vh+16,ground+12)&&y<CHUNK_HEIGHT;y++){
+      if(data[idx(a,y,b)]!==B_AIR)put(x,y-vh,z,B_AIR);
+    }
+    const road=u<=1||v<=1||kind===1&&Math.abs(Math.hypot(u,v)-6)<1.3;
+    put(x,floor,z,road?B_GRAVEL:hash(x,z,SEED+75)<.18?B_GRAVEL:B_DIRT);
+    if(outside>0||opening||!axes.some(([dx,dz])=>!inside(x+dx,z+dz)))continue;
+    const n=u+v;
+    const height=kind===0?4+(n%2):kind===1?2+(n%3===0?2:0):3+(n%4===0?1:0);
+    post(x,z,height,kind===0||kind===3?B_STONE:B_WOOD);
+    if(n%4===0)put(x,height,z,tint);
+    if(n%7===0)put(x,height+1,z,B_TORCH);
+  }
+  // Portiques avec blason, passage libre sur trois blocs.
+  for(const g of gates){
+    const [dx,dz]=axes[g],r=dx?rx:rz;
+    for(let i=-3;i<=3;i++){
+      const x=dx*r+dz*i,z=dz*r-dx*i;
+      if(Math.abs(i)===2){post(x,z,6);put(x,7,z,B_TORCH);}
+      put(x,5,z,i===0?crest:tint);
+      put(x,4,z,B_WOOD);
+      if(Math.abs(i)<2)put(x,6,z,B_WOOD);
     }
   }
-  // Portes : poteaux + ouverture
-  var gates=[[0,-R],[0,R],[-R,0],[R,0]];
-  for(var gi=0;gi<4;gi++){
-    var gx=vwx+gates[gi][0],gz=vwz+gates[gi][1];
-    for(var go=-2;go<=2;go++){
-      var gxx=gates[gi][0]===0?gx+go:gx, gzz=gates[gi][1]===0?gz+go:gz;
-      if(Math.abs(go)===2){
-        sb(gxx,vh,gzz,B_WOOD);sb(gxx,vh+1,gzz,B_WOOD);sb(gxx,vh+2,gzz,B_WOOD);sb(gxx,vh+3,gzz,B_FENCE);
-      } else {
-        for(var gy=1;gy<6;gy++)sb(gxx,vh+gy,gzz,B_AIR);
-        sb(gxx,vh,gzz,B_GRAVEL);
+  function tower(x,z,h,stone=false){
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      const r=Math.max(Math.abs(a),Math.abs(b));
+      if(Math.abs(a)===1&&Math.abs(b)===1)post(x+a,z+b,h,stone?B_STONE:B_WOOD);
+      put(x+a,h,z+b,r===2?tint:B_WOOD);
+      if(r===2&&(a+b)%2===0)put(x+a,h+1,z+b,stone?B_STONE:B_WOOD);
+    }
+    post(x,z,h+3);put(x,h+4,z,B_TORCH);
+    put(x+1,h+3,z,crest);put(x+2,h+3,z,tint);
+  }
+  // Bâtiments ouverts sur la place. Les coordonnées sont relatives à la façade.
+  function hall(x,z,dir,w,d,loot){
+    const [dx,dz]=axes[dir];
+    const cell=(a,h,b,id)=>put(x+dz*a+dx*b,h,z-dx*a+dz*b,id);
+    for(let a=-w;a<=w;a++)for(let b=-d;b<=d;b++){
+      cell(a,0,b,B_STONE);
+      if(Math.abs(a)!==w&&Math.abs(b)!==d)continue;
+      if(b===d&&Math.abs(a)<=1)continue;
+      for(let y=1;y<=3;y++){
+        if(y===2&&Math.abs(a)===w&&b%3===0)continue;
+        cell(a,y,b,y===3?tint:B_WOOD);
       }
     }
-  }
-
-  // Place centrale : cercle de pierre + grand feu
-  for(var fp=-2;fp<=2;fp++)for(var fd=-2;fd<=2;fd++){
-    if(fp*fp+fd*fd>5)continue;
-    sb(vwx+fp,vh,vwz+fd,(Math.abs(fp)===2||Math.abs(fd)===2)?B_STONE:B_GRAVEL);
-  }
-  sb(vwx,vh+1,vwz,B_CAMPFIRE);
-  sb(vwx+1,vh+1,vwz,B_CAMPFIRE);
-  sb(vwx,vh+1,vwz+1,B_GRILL);
-  sb(vwx-2,vh+2,vwz,B_TORCH);
-  sb(vwx+2,vh+2,vwz,B_TORCH);
-
-  // Totems / effigies (The Forest)
-  var totems=[[6,4],[-7,5],[5,-6],[-5,-5],[8,0],[-8,2]];
-  for(var ti=0;ti<totems.length;ti++){
-    var tx=vwx+totems[ti][0],tz=vwz+totems[ti][1];
-    var tht=3+Math.floor(hsh(tx,tz,31)*3);
-    sb(tx,vh,tz,B_WOOD);
-    for(var ty=1;ty<tht;ty++)sb(tx,vh+ty,tz,B_WOOD);
-    sb(tx,vh+tht,tz,B_FENCE);
-    if(hsh(tx,tz,32)>0.5)sb(tx,vh+tht+1,tz,B_FENCE);
-    if(hsh(tx,tz,33)>0.6)sb(tx+1,vh+tht-1,tz,B_FENCE);
-    if(hsh(tx,tz,34)>0.5)sb(tx,vh+2,tz+1,B_TORCH);
-  }
-
-  // Tentes (abris de toile)
-  var tents=[[8,8],[-9,7],[7,-9],[-8,-8]];
-  for(var ni=0;ni<tents.length;ni++){
-    var nx=vwx+tents[ni][0],nz=vwz+tents[ni][1];
-    for(var tw=-1;tw<=1;tw++)for(var td=-1;td<=1;td++){
-      sb(nx+tw,vh,nz+td,B_DIRT);
-      if(Math.abs(tw)+Math.abs(td)<2)sb(nx+tw,vh+1,nz+td,B_TENT);
-    }
-    sb(nx,vh+2,nz,B_TENT);
-    sb(nx,vh+1,nz,B_AIR);
-    if(ni%2===0)sb(nx,vh+1,nz,B_CHEST);
-    else sb(nx,vh+1,nz,B_BED);
-    sb(nx+1,vh+1,nz+1,B_TORCH);
-  }
-
-  // Abri de bois (lean-to)
-  var lx0=vwx-3,lz0=vwz+8,lh=vh;
-  for(var ly=0;ly<3;ly++){
-    for(var lw=0;lw<4;lw++){sb(lx0+lw,lh+ly,lz0,B_WOOD);sb(lx0+lw,lh+ly,lz0+3,B_WOOD);}
-    sb(lx0,lh+ly,lz0+1,B_WOOD);sb(lx0,lh+ly,lz0+2,B_WOOD);
-  }
-  for(var rw=0;rw<4;rw++){sb(lx0+rw,lh+3,lz0,B_STAIRS);sb(lx0+rw,lh+3,lz0+1,B_WOOD);sb(lx0+rw,lh+3,lz0+2,B_WOOD);sb(lx0+rw,lh+3,lz0+3,B_STAIRS);}
-  sb(lx0+3,lh,lz0+1,B_AIR);sb(lx0+3,lh+1,lz0+1,B_AIR); // entrée
-  sb(lx0+1,lh,lz0+1,B_CHEST);
-  sb(lx0+1,lh+2,lz0+2,B_TORCH);
-
-  // Tour de guet
-  var wx0=vwx+9,wz0=vwz-3,wh=vh;
-  for(var wy=0;wy<6;wy++){
-    sb(wx0,wh+wy,wz0,B_WOOD);sb(wx0+1,wh+wy,wz0,B_WOOD);
-    sb(wx0,wh+wy,wz0+1,B_WOOD);sb(wx0+1,wh+wy,wz0+1,B_WOOD);
-  }
-  for(var plat=-1;plat<=2;plat++)for(var p2=-1;p2<=2;p2++)sb(wx0+plat,wh+6,wz0+p2,B_WOOD);
-  sb(wx0,wh+7,wz0,B_FENCE);sb(wx0+1,wh+7,wz0,B_FENCE);
-  sb(wx0,wh+7,wz0+1,B_FENCE);sb(wx0+1,wh+7,wz0+1,B_TORCH);
-  sb(wx0,wh,wz0,B_STAIRS);
-
-  // Cages (prisonniers)
-  var cages=[[-10,-2],[4,10]];
-  for(var ci=0;ci<cages.length;ci++){
-    var kx=vwx+cages[ci][0],kz=vwz+cages[ci][1],kh=vh;
-    for(var ck=0;ck<3;ck++)for(var cl=0;cl<3;cl++){
-      if(ck===0||ck===2||cl===0||cl===2){
-        sb(kx+ck,kh,kz+cl,B_WOOD);
-        sb(kx+ck,kh+1,kz+cl,B_FENCE);
-        sb(kx+ck,kh+2,kz+cl,B_FENCE);
+    if(kind===1){
+      // Pavillons à toiture concentrique autour du cercle rituel.
+      for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){
+        const r=Math.max(Math.abs(a),Math.abs(b));
+        if(Math.abs(a)+Math.abs(b)>5)continue;
+        cell(a,7-r,b,r%2?tint:B_WOOD);
       }
+      cell(0,8,0,crest);
+    }else for(let a=-w-1;a<=w+1;a++)for(let b=-d-1;b<=d+1;b++){
+      const h=4+w-Math.abs(a);
+      cell(a,h,b,Math.abs(a)===w+1||a===0?tint:B_WOOD);
+      if(Math.abs(b)===d)for(let y=4;y<h;y++)cell(a,y,b,B_WOOD);
     }
-    sb(kx+1,kh,kz+1,B_GRAVEL);
+    cell(0,4,d,crest);cell(0,1,1-d,loot);
+    cell(w-1,1,0,B_TORCH);
   }
-
-  // Détails : souches, orties, champignons
-  for(var di=0;di<10;di++){
-    var dx=vwx-10+Math.floor(hsh(di,vwx,41)*20);
-    var dz=vwz-10+Math.floor(hsh(di,vwz,42)*20);
-    if(Math.abs(dx-vwx)<3&&Math.abs(dz-vwz)<3)continue;
-    var dt=hsh(dx,dz,43);
-    if(dt>0.75)sb(dx,vh+1,dz,B_NETTLES);
-    else if(dt>0.55)sb(dx,vh+1,dz,B_STUMP);
-    else if(dt>0.4)sb(dx,vh+1,dz,B_MUSHROOM_BLOCK);
+  function altar(x,z,h){
+    post(x,z,h,B_STONE);
+    put(x,h-1,z,crest);put(x,h,z,tint);put(x,h+1,z,B_TORCH);
   }
-
+  function hearth(x,z){
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)
+      if(a*a+b*b<=5)put(x+a,0,z,a*a+b*b>=4?B_STONE:B_GRAVEL);
+    put(x,1,z,B_CAMPFIRE);put(x+1,1,z,B_GRILL);
+  }
+  if(kind===0){
+    for(const x of [-11,11])for(const z of [-11,11])tower(x,z,7,true);
+    for(const x of [-7,7])for(const z of [-5,5])
+      hall(x,z,x<0?1:3,2,2,x===7&&z===5?B_BED:B_CHEST);
+    hearth(0,0);
+  }else if(kind===1){
+    for(const x of [-7,7])for(const z of [-7,7])
+      hall(x,z,z<0?0:2,2,2,x<0&&z<0?B_BED:B_CHEST);
+    for(const [x,z] of [[-4,-2],[4,-2],[-4,2],[4,2],[-2,4],[2,4],[-2,-4],[2,-4]])
+      altar(x,z,4+(x<0?1:0));
+    hearth(0,0);
+  }else if(kind===2){
+    hall(6,0,3,5,3,B_CHEST);
+    hall(-6,-9,1,2,3,B_CHEST);hall(-6,9,1,2,3,B_BED);
+    hall(6,10,2,2,2,B_CHEST);
+    tower(6,-10,8);
+    hearth(-3,0);
+    for(const z of [-5,5]){put(-7,1,z,B_TENT);put(-9,1,z,B_TENT);}
+  }else if(kind===3){
+    // Pyramide à terrasses, escalier axial jusqu'au sanctuaire.
+    for(let h=1;h<=5;h++){
+      const r=7-h;
+      for(let x=-r;x<=r;x++)for(let z=-r;z<=r;z++)
+        put(x,h,z-5,Math.abs(x)===2&&z===r?tint:B_STONE);
+    }
+    for(const x of [-2,2])for(const z of [-7,-3]){
+      for(let h=6;h<=8;h++)put(x,h,z,B_WOOD);
+      put(x,10,z,B_TORCH);
+    }
+    for(let x=-3;x<=3;x++)for(let z=-8;z<=-2;z++)put(x,9,z,x===0&&z===-2?crest:tint);
+    for(let h=10;h<=12;h++){
+      const r=12-h;
+      for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)put(a,h,b-5,h===11?tint:B_STONE);
+    }
+    put(0,13,-5,B_TORCH);
+    put(0,6,-5,B_CHEST);
+    for(const x of [-9,9])hall(x,6,2,2,2,B_CHEST);
+    hearth(0,6);
+  }else{
+    for(const x of [-5,5])tower(x,-3,9);
+    for(let x=-2;x<=2;x++)for(let z=-4;z<=-2;z++){
+      put(x,9,z,z===-3?B_WOOD:tint);
+      if(z!==-3)put(x,10,z,B_FENCE);
+    }
+    // Escalier latéral et ouvertures des créneaux sur la passerelle.
+    for(let h=1;h<=9;h++){
+      post(-5,9-h,h,B_STONE);
+      put(-5,h,9-h,h%3===0?tint:B_WOOD);
+    }
+    put(-5,10,-1,B_AIR);
+    for(const x of [-3,3])put(x,10,-3,B_AIR);
+    hall(0,-8,0,3,2,B_CHEST);
+    for(const x of [-10,10])hall(x,6,2,2,2,B_CHEST);
+    hearth(0,3);
+  }
   if(!genChunk._villageSpawns)genChunk._villageSpawns=[];
-  if(cx===vcx&&cz===vcz)genChunk._villageSpawns.push({x:vwx,z:vwz,spawned:false});
+  if(cx===vcx&&cz===vcz&&!genChunk._villageSpawns.some(v=>v.x===vwx&&v.z===vwz))
+    genChunk._villageSpawns.push({x:vwx,z:vwz,h:vh,spawned:false});
 }
 function genRuin(data,idx,lx,rh,lz,cx,cz){
   var CS2=CHUNK_SIZE;
@@ -1196,6 +1256,7 @@ function setBlock(wx,wy,wz,type){
   var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
   var oldBlock=data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)];
   if(type===B_AIR&&oldBlock!==B_AIR&&gameStarted)onBlockBreak(oldBlock,wx,wy,wz);
+  villagePaint.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
   treeStyles.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
   data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;
   rebuildC(cx,cz);if(lx===0)rebuildC(cx-1,cz);if(lx===CHUNK_SIZE-1)rebuildC(cx+1,cz);if(lz===0)rebuildC(cx,cz-1);if(lz===CHUNK_SIZE-1)rebuildC(cx,cz+1);
@@ -1271,7 +1332,7 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
 
   // Chaque case contient l'identifiant et quatre niveaux d'occlusion sur 2 bits.
   // Une fusion n'est possible que si les quatre niveaux coïncident.
-  const styles=treeStyles.get(chunks.get(ckey(cx,cz)));
+  const local=chunks.get(ckey(cx,cz)),styles=treeStyles.get(local),paint=villagePaint.get(local);
   const mask=new Uint32Array(size*Math.max(maxY,size));
   function sweep(axis,row,col,depth,rows,sign){
     const top=axis===Y,plus=sign>0;
@@ -1284,9 +1345,11 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         for(let v=0;v<size;v++,k++,cell+=col){
           const id=grid[cell],outside=cell+axis*sign;
           mask[k]=id&&!grid[outside]?id|(faceAO(outside,row,col)<<8):0;
-          if(styles&&id===B_WOOD&&!top&&mask[k]){
-            const index=axis===X?s+size*(u+height*v):v+size*(u+height*s);
-            mask[k]|=(styles.get(index)||0)<<16;
+          if(id===B_WOOD&&mask[k]&&(paint||styles)){
+            const index=top?u+size*(s+height*v):axis===X?s+size*(u+height*v):v+size*(u+height*s);
+            const dye=paint?.get(index);
+            const material=dye!==undefined?16+dye:top?0:styles?.get(index)||0;
+            mask[k]|=material<<16;
           }
         }
       }
@@ -1300,7 +1363,9 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         }
         for(let j=0;j<h;j++)mask.fill(0,start+j*size,start+j*size+w);
 
-        const b=bkt(code&255,code>>>16?'bark'+(code>>>16):face),q=b.cnt;
+        const material=code>>>16;
+        const surface=material>=16?'paint'+(material-16):material?'bark'+material:face;
+        const b=bkt(code&255,surface),q=b.cnt;
         const a=v+(reverse?w:0),d=v+(reverse?0:w);
         if(top){
           b.pos.push(ox+u,edge,oz+a, ox+u+h,edge,oz+a, ox+u+h,edge,oz+d, ox+u,edge,oz+d);
@@ -1710,7 +1775,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face.startsWith('paint')?villageTexture(+b.face.slice(5)):b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
@@ -2076,15 +2141,20 @@ scene.add(group);chunkMeshes.set(key,group);if(gameStarted&&!refreshOnly){trySpa
       if(vs.spawned)continue;
       var vscx=Math.floor(vs.x/CHUNK_SIZE),vscz=Math.floor(vs.z/CHUNK_SIZE);
       if(Math.abs(cx-vscx)<=1&&Math.abs(cz-vscz)<=1){
-        vs.spawned=true;
-        // 3-5 guerriers patrouillent le village
-        var numG=3+Math.floor(Math.random()*3);
-        for(var gi=0;gi<numG;gi++){
-          var ga=Math.random()*Math.PI*2,gr=5+Math.random()*12;
-          var gx=Math.floor(vs.x+Math.cos(ga)*gr),gz=Math.floor(vs.z+Math.sin(ga)*gr);
-          var gy=getH(gx,gz)+1;
-          if(gy>SEA_LEVEL)spawnAnimal(Math.random()<0.4?'mutant':'guerrier',gx,gy,gz);
+        // Attendre que le sol soit chargé. Éviter les murs et les toits.
+        const gy=vs.h+1;
+        if(!vs.guards)vs.guards=3+Math.floor(Math.random()*3);
+        const points=[];
+        for(let i=0;i<96&&points.length<vs.guards;i++){
+          const angle=i*2.39996,dist=4+i%8;
+          const x=vs.x+Math.round(Math.cos(angle)*dist),z=vs.z+Math.round(Math.sin(angle)*dist);
+          if(isTransp(getBlock(x,gy-1,z))||getBlock(x,gy,z)!==B_AIR||getBlock(x,gy+1,z)!==B_AIR)continue;
+          if(points.some(([a,b])=>(a-x)**2+(b-z)**2<4))continue;
+          points.push([x,z]);
         }
+        if(points.length<vs.guards)continue;
+        vs.spawned=true;
+        for(const [x,z] of points)spawnAnimal(Math.random()<.4?'mutant':'guerrier',x+.5,gy,z+.5);
       }
     }
   }
