@@ -166,10 +166,27 @@ var mapOpen=false;
 function toggleMap(){if(mapOpen)closeMap();else openMap();}
 function closeMap(){mapOpen=false;document.getElementById('map-panel').classList.remove('open');}
 function openMap(){mapOpen=true;document.getElementById('map-panel').classList.add('open');renderMap();}
+// Mémoïsation des couleurs dévoilées, sans changer le brouillard.
+const terrainInk=new Uint32Array(700*490);
+function mapTint(x,z){
+  const t=Atlas.at(x,z),h=t.h;
+  if(t.wood)return 0x9b5b2b;
+  if(t.path)return 0xe7be78;
+  if(!t.island)return t.fresh?0x277f9c:h>=17?0x3eafba:0x104769;
+  const r=hash(x,z,SEED+56);
+  let color=t.biome==='beach'?0xeac88c:t.biome==='forest'?0x568447:0x98b65b;
+  if(t.biome==='mountain')color=t.alpine&&h>64?0xf0f0ee:
+    h>48?0x89887e:0x798456;
+  if((t.biome==='forest'&&r<.48)||(t.biome==='plain'&&r<.2)||
+    (t.biome==='mountain'&&h<48&&r<.18))color=r<.11?0x214f39:0x366739;
+  const light=Math.max(.56,Math.min(1.25,.98+(h-getH(x-8,z-8))*.046+(r-.5)*.11));
+  function lit(c){return Math.min(255,Math.round((c&255)*light));}
+  return (lit(color>>16)<<16)|(lit(color>>8)<<8)|lit(color);
+}
 function renderMap(){
-  var canvas=document.getElementById('map-canvas'),ctx=canvas.getContext('2d'),W=400,H=400;
+  var canvas=document.getElementById('map-canvas'),ctx=canvas.getContext('2d'),W=archipelago?700:400,H=archipelago?490:400;
   canvas.width=W;canvas.height=H;
-  var wx0=-900,wx1=1400,wz0=-900,wz1=900,ww=wx1-wx0,wh=wz1-wz0;
+  const {wx0,wx1,wz0,wz1}=_fogMapBounds,ww=wx1-wx0,wh=wz1-wz0;
   function toS(wx,wz){return{sx:Math.floor((wx-wx0)/ww*W),sy:Math.floor((wz-wz0)/wh*H)};}
   var BC={ocean:'#1a4a8a',beach:'#e8d090',plain:'#6abf3a',forest:'#2a7a20',mountain:'#888888'};
 
@@ -185,6 +202,12 @@ function renderMap(){
       // Inexploré : noir
       img.data[ii]=8;img.data[ii+1]=8;img.data[ii+2]=12;img.data[ii+3]=255;
     } else {
+      if(archipelago){
+        const p=py*W+px;
+        const rgb=terrainInk[p]||(terrainInk[p]=mapTint(wx,wz));
+        img.data[ii]=rgb>>16;img.data[ii+1]=(rgb>>8)&255;img.data[ii+2]=rgb&255;img.data[ii+3]=255;
+        continue;
+      }
       var isl=getIsland(wx,wz),biome=isl===0?'ocean':getBiome(wx,wz),h=getH(wx,wz);
       var col=BC[biome]||'#888',shade=isl===0?1.0:Math.min(1.2,0.7+h/80);
       var r=parseInt(col.slice(1,3),16),g=parseInt(col.slice(3,5),16),b=parseInt(col.slice(5,7),16);
@@ -210,6 +233,7 @@ function renderMap(){
 
   // ── 3. Points d'intérêt (seulement si explorés) ────────────
   ctx.strokeStyle='rgba(255,255,255,0.3)';ctx.lineWidth=1;
+  if(!archipelago){
   var cA=toS(ISLE_A.cx,ISLE_A.cz);
   var cAfog=worldToFog(ISLE_A.cx,ISLE_A.cz);
   if(_fogGrid[cAfog.fz*FOG_W+cAfog.fx]){ctx.beginPath();ctx.arc(cA.sx,cA.sy,ISLE_A.r/ww*W,0,Math.PI*2);ctx.stroke();}
@@ -220,8 +244,29 @@ function renderMap(){
   var cCfog=worldToFog(ISLE_C.cx,ISLE_C.cz);
   if(_fogGrid[cCfog.fz*FOG_W+cCfog.fx]){ctx.beginPath();ctx.arc(cC.sx,cC.sy,ISLE_C.r/ww*W,0,Math.PI*2);ctx.stroke();}
 
+  }else{
+    const marker=(x,z,text,color)=>{
+      const f=worldToFog(x,z);
+      if(!_fogGrid[f.fz*FOG_W+f.fx])return;
+      const p=toS(x,z);
+      ctx.beginPath();ctx.arc(p.sx,p.sy,10,0,Math.PI*2);
+      ctx.fillStyle='#122434';ctx.fill();ctx.strokeStyle=color;ctx.stroke();
+      ctx.fillStyle=color;ctx.font='bold 14px monospace';ctx.textAlign='center';
+      if(text==='△'){
+        ctx.beginPath();ctx.moveTo(p.sx,p.sy-6);ctx.lineTo(p.sx-6,p.sy+4);
+        ctx.lineTo(p.sx+6,p.sy+4);ctx.closePath();ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+      }else ctx.fillText(text,p.sx,p.sy+5);
+      ctx.textAlign='left';
+    };
+    for(const e of CAVE_NET.entrances||[])marker(e.wx,e.wz,'△','#85e4ff');
+    for(const [k,r] of genChunk._villages?.ruins||[]){
+      const [x,z]=k.split(',').map(Number);
+      marker(x*16+8,z*16+8,String(r.kind+1),'#ffdf78');
+    }
+    for(const v of genChunk._villages||[])marker(v.x,v.z,'ABCDE'[v.plan],'#ff8b67');
+  }
   // Villages : visibles seulement si explorés
-  if(genChunk._villages)for(var vi=0;vi<genChunk._villages.length;vi++){
+  if(!archipelago&&genChunk._villages)for(var vi=0;vi<genChunk._villages.length;vi++){
     var vfog=worldToFog(genChunk._villages[vi].x,genChunk._villages[vi].z);
     if(!_fogGrid[vfog.fz*FOG_W+vfog.fx])continue;
     var vp=toS(genChunk._villages[vi].x,genChunk._villages[vi].z);
@@ -274,6 +319,17 @@ function renderMap(){
   var leg=[['#1a4a8a','Océan'],['#e8d090','Plage'],['#6abf3a','Plaine'],['#2a7a20','Forêt'],['#888888','Montagne'],['#ffdd00','Campement']];
   for(var li=0;li<leg.length;li++){var lx2=6+(li%2)*65,ly2=H-68+Math.floor(li/2)*20;ctx.fillStyle=leg[li][0];ctx.fillRect(lx2,ly2,12,12);ctx.fillStyle='#fff';ctx.font='9px monospace';ctx.fillText(leg[li][1],lx2+15,ly2+10);}
 
+  if(archipelago){
+    ctx.fillStyle='#102536';ctx.fillRect(4,H-76,177,73);
+    ctx.font='bold 14px monospace';
+    for(const [i,t] of ['A–E  Campements','1–6  Abris en ruine','     Grottes'].entries()){
+      ctx.fillStyle=['#ff8b67','#ffdf78','#85e4ff'][i];ctx.fillText(t,12,H-56+i*21);
+    }
+  }
+  if(archipelago){
+    ctx.strokeStyle='#85e4ff';ctx.lineWidth=2;ctx.beginPath();
+    ctx.moveTo(22,H-25);ctx.lineTo(15,H-13);ctx.lineTo(29,H-13);ctx.closePath();ctx.stroke();
+  }
   // Compteur exploration
   var totalPx=FOG_W*FOG_H,exploredPx=0;
   for(var fi=0;fi<_fogGrid.length;fi++)if(_fogGrid[fi])exploredPx++;
@@ -630,6 +686,7 @@ function tryUseItem(){
 }
 // Détermine le type d'eau à la position du joueur
 function getWaterType(wx,wz){
+  if(archipelago)return Atlas.at(Math.floor(wx),Math.floor(wz)).fresh?'lake':'sea';
   var isl=getIsland(Math.floor(wx),Math.floor(wz));
   if(isl===0)return'sea';      // océan → eau salée
   if(isLake(Math.floor(wx),Math.floor(wz)))return'lake'; // lac

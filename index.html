@@ -129,7 +129,7 @@
 
   <div id="map-panel">
     <h3 id="map-title">🗺 CARTE</h3>
-    <canvas id="map-canvas" width="400" height="400"></canvas>
+    <canvas id="map-canvas" style="max-width:min(91vw,100vh);max-height:70vh;object-fit:contain" width="400" height="400"></canvas>
     <button id="map-close">Fermer</button>
   </div>
 
@@ -208,7 +208,7 @@
     <div class="settings-row">
       <label>Graine (Seed)</label>
       <div class="settings-control">
-        <input type="number" id="s-seed" placeholder="Aléatoire" style="width:80px;background:#333;color:#eee;border:1px solid #666;padding:3px 5px;font-size:11px;">
+        <input type="number" id="s-seed" placeholder="9359" style="width:80px;background:#333;color:#eee;border:1px solid #666;padding:3px 5px;font-size:11px;">
       </div>
     </div>
   </div>
@@ -367,10 +367,14 @@
 
   <!-- Écran titre -->
   <div id="overlay">
-    <div id="overlay-content">
+    <div id="overlay-content" style="margin-block:auto">
       <h1>MINECLONE</h1>
       <div id="overlay-tagline">Survivre. Ou mourir.</div>
-      <div id="overlay-build">v78</div>
+      <div id="overlay-build">v79 · Archipel</div>
+      <select id="world-slot" aria-label="Monde à ouvrir" style="display:none;width:min(320px,86vw);padding:10px;font-size:16px;background:#172b23;color:#f4edd9;border:1px solid #809473">
+        <option value="arch">Nouvel archipel</option>
+        <option value="classic">Îles classiques</option>
+      </select>
       <button type="button" id="continueBtn" onclick="window.continueGame&&window.continueGame()">Continuer</button>
       <button type="button" id="startBtn">Nouvelle partie</button>
       <button type="button" id="btn-settings-open" onclick="if(typeof openSettings==='function')openSettings();">Parametres</button>
@@ -391,14 +395,14 @@
 <script src="js/engine.js?v=sun1"></script>
 <script src="js/core.js?v=relief1"></script>
 <script src="js/textures.js?v=relief1"></script>
-<script src="js/world.js?v=ruins1"></script>
-<script src="js/player.js"></script>
+<script src="js/world.js?v=arch1"></script>
+<script src="js/player.js?v=arch1"></script>
 <script src="js/item-icons.js?v=art1"></script>
-<script src="js/inventory.js?v=wild1"></script>
+<script src="js/inventory.js?v=arch1"></script>
 <script src="js/interactions.js"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=ao1"></script>
-<script src="js/save.js"></script>
+<script src="js/gameplay.js?v=arch1"></script>
+<script src="js/save.js?v=arch1"></script>
 <script src="js/systems.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js?v=drops2"></script>

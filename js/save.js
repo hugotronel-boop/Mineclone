@@ -1,7 +1,8 @@
 // ════════════════════════════════════════════════════════
 //  SYSTÈME DE SAUVEGARDE — localStorage
 // ════════════════════════════════════════════════════════
-var SAVE_KEY='mc_save_v1';
+const CLASSIC_SAVE='mc_save_v1',ARCH_SAVE='mc_archipelago_v1';
+var SAVE_KEY=ARCH_SAVE;
 var _autoSaveTimer=0;
 var _saveIndicatorTimeout=null;
 
@@ -63,10 +64,17 @@ function saveGame(manual){
       builds:{d:_buildDir,r:_buildRoot,w:_buildWin,b:_blockDir},
       openedChests:(function(){var a=[];if(_openedChests)_openedChests.forEach(function(k){a.push(k);});return a;})()
     };
-    _ls.set(SAVE_KEY,JSON.stringify(save));
+    const raw=JSON.stringify(save);
+    _ls.set(SAVE_KEY,raw);
+    if(_ls.get(SAVE_KEY,null)!==raw)throw new Error('Écriture de la sauvegarde impossible');
     if(manual)showSaveIndicator('💾 Sauvegardé!');
     else showSaveIndicator('💾 Sauvegarde auto...');
-  }catch(e){console.warn('Save failed:',e);}
+    return true;
+  }catch(e){
+    console.warn('Save failed:',e);
+    showSaveIndicator('Échec de sauvegarde · Vérifie ton stockage');
+    return false;
+  }
 }
 
 // Sauvegarder les blocs modifiés par rapport à la génération
@@ -96,9 +104,9 @@ function _serializeModifiedBlocks(){
   return arr;
 }
 
-function hasSave(){
+function hasSave(key=SAVE_KEY){
   try{
-    var raw=_ls.get(SAVE_KEY,null);
+    var raw=_ls.get(key,null);
     if(!raw||raw.length<10)return false;
     var parsed=JSON.parse(raw);
     return parsed&&parsed.v===1&&parsed.px!==undefined;

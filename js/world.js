@@ -47,7 +47,215 @@ function ridgeFbm(x,z,oct,s){var v=0,a=1,f=1,mx=0;for(var i=0;i<oct;i++){var n=s
 
 var ISLE_A={cx:0,cz:0,r:750},ISLE_B={cx:1115,cz:0,r:200},ISLE_C={cx:-1040,cz:280,r:190};
 
+// Plan de l'archipel. Les tracés sont en coordonnées de la carte 1188 × 832.
+// Un seul repère pour les blocs, la carte, les ponts et les points d'intérêt.
+var archipelago=true;
+const Atlas=(()=>{
+  const W=1188,H=832,N=W*H,S=2800/W;
+  const X=u=>Math.round(u*S-1360),Z=v=>Math.round(v*S-980);
+  const camps=[[765,363],[506,558],[1077,401],[134,568],[397,305]];
+  const shelters=[[586,577],[471,345],[512,604],[553,297],[540,629],[656,562]];
+  const caves=[[581,262],[621,453],[702,419]];
+  const bridges=[[197,489,260,453],[907,422,977,425]];
+  const piers=[[185,592,204,614],[288,578,266,604],[552,721,543,752],
+    [734,699,757,729],[651,642,639,626],[1008,476,985,498],[996,356,975,337]];
+  const shapes=[
+    [407,100,429,108,446,95,492,81,544,85,578,73,606,88,664,78,731,107,747,146,764,121,785,144,805,140,833,181,846,219,875,252,890,292,851,307,811,341,852,337,889,305,921,336,907,379,925,415,916,454,881,466,909,499,880,563,852,579,809,617,824,655,798,687,748,675,694,719,612,763,580,744,566,713,550,748,501,741,462,712,435,714,410,677,386,702,325,661,309,606,265,580,234,546,269,506,303,487,252,468,237,434,226,392,266,350,247,320,258,283,283,260,312,186,345,154,390,131],
+    [979,354,1018,329,1066,324,1110,345,1139,391,1128,453,1092,494,1046,508,1002,489,974,467,958,423,958,386],
+    [47,531,59,491,96,454,145,449,193,469,220,504,221,548,200,595,163,619,115,623,73,594],
+  ];
+  const lakes=[
+    [467,190,490,205,523,195,553,215,580,211,602,226,567,232,547,257,518,258,484,300,498,252,477,232],
+    [754,248,768,267,752,284,783,314,803,340,848,322,811,357,800,383,779,375,780,342,753,309,723,287,727,265],
+    [311,465,349,420,373,418,391,432,413,420,445,447,419,469,390,467,382,493,400,523,380,548,353,529,362,496,343,478],
+    [554,566,588,598,623,591,653,597,681,574,710,600,694,634,659,621,617,662,577,644,569,605],
+    [565,493,583,489,598,504,580,520,560,515],
+  ];
+  const rivers=[
+    [5,434,89,446,142,475,165,462,208,495,241,476,265,488,301,452,295,443,324,426,367,403,387,412,448],
+    [3,469,191,443,211,468,244,480,264],[3,566,230,601,226,638,205,668,219],
+    [5,750,111,735,146,702,169,710,197,743,213,755,236,739,271],
+    [4,705,190,660,178,635,196,626,218],
+    [4,806,351,798,318,823,312,875,291,904,285],
+    [5,415,437,428,476,447,505,466,520,452,552,451,588],
+    [3,426,464,448,452,463,421,488,418,507,398,548,381,560,351,572,314,563,287],
+    [3,506,404,538,396,561,380,579,368],
+    [4,577,449,581,499],[3,581,507,568,532,566,552,548,558,567,583],
+    [5,593,643,584,689,592,715,569,758],
+    [5,690,440,714,447,741,479,779,480,805,466,839,484,865,467,909,468],
+    [3,398,516,424,543,431,578,417,603,438,645,414,695],
+    [3,688,615,729,628,770,613,808,635,774,645,748,675],
+    [3,698,603,737,587,775,612,792,603,819,620],
+    [3,742,593,749,625,725,651,744,675],
+    [3,325,472,297,490,262,486],[3,309,274,326,301,308,348,268,354,240,345]
+  ];
+  const paths=[
+    [130,536,158,511,182,511,197,489,260,453,280,433,310,428,335,436,365,430,393,443,412,420],
+    [134,568,130,536,166,548,200,606],[130,536,123,505,94,482],
+    [310,428,332,390,380,358,403,320,443,295,484,305,519,290,540,271,573,278,590,299],
+    [365,430,343,397,380,358,362,325,332,319,316,294,290,290],
+    [380,358,411,370,443,360,470,348,486,307],
+    [397,305,410,318],[744,369,765,363,765,390],[443,295,427,267,402,245,395,217,362,197],
+    [454,245,470,234,497,229,488,199,521,180,505,146,496,102],
+    [521,180,556,186,590,203,622,204,631,171,600,152,595,137,618,118],
+    [622,204,645,228,675,239,704,288,745,318,756,339,744,369,765,390,795,391,826,422,866,420,907,422,977,425,1005,427,1020,447,1010,475],
+    [977,425,1005,412,1021,381,1051,376,1077,401],
+    [826,422,809,440,780,446,742,459,723,493,717,517,688,524,656,548,624,550,598,545,578,559,546,552,514,569,468,550,441,570,410,541,386,489,398,474],
+    [780,446,775,479,790,493,803,523,824,537,856,523],
+    [688,524,667,501,648,497,637,472,621,453],
+    [598,545,619,571,646,583,659,564,687,574],
+    [514,569,510,603,497,626,506,646,489,667,479,703],
+    [441,570,408,551,376,563,350,548,327,513,306,497,305,477,284,437],
+    [668,681,697,665,741,701],[725,560,735,538,768,543,784,570]
+  ];
+  // Champs de distance partagés, calculés une seule fois.
+  let land,coast,water,river,trail,deck,peaks,clearings;
+  const posts=new Set();
+  function polygon(poly,id){
+    for(let y=0;y<H;y++){
+      const cut=[];
+      for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
+        const a=poly[i+1],b=poly[j+1];
+        if((a>y)!==(b>y))cut.push(poly[i]+(y-a)*(poly[j]-poly[i])/(b-a));
+      }
+      cut.sort((a,b)=>a-b);
+      for(let i=0;i<cut.length;i+=2)land.fill(id,y*W+Math.ceil(cut[i]),y*W+Math.ceil(cut[i+1]));
+    }
+  }
+  function line(field,p,r){
+    for(let i=2;i<p.length;i+=2){
+      const x=p[i-2],z=p[i-1],a=p[i]-x,b=p[i+1]-z;
+      for(let v=Math.min(z,z+b)-r;v<=Math.max(z,z+b)+r;v++)
+        for(let u=Math.min(x,x+a)-r;u<=Math.max(x,x+a)+r;u++){
+          const t=Math.max(0,Math.min(1,((u-x)*a+(v-z)*b)/(a*a+b*b)));
+          const d=Math.hypot(u-x-t*a,v-z-t*b);
+          if(d<=r)field[v*W+u]=1;
+        }
+    }
+  }
+  function distance(field){
+    const a=new Float32Array(N);
+    for(let i=0;i<N;i++)a[i]=field[i]?0:1000;
+    for(const d of [1,-1])for(let i=d>0?W+1:N-W-2;i>W&&i<N-W-1;i+=d)
+      a[i]=Math.min(a[i],a[i-d]+1,a[i-W*d]+1,a[i-W*d-1]+1.414,a[i-W*d+1]+1.414);
+    return a;
+  }
+  const sites=[...camps,...shelters,...caves],levels=[24,30,30,29,30,29,47,29,36,29,28,30,54,46];
+  function init(){
+    land=new Uint8Array(N);
+    shapes.forEach((p,i)=>polygon(p,i+1));
+    for(const [x,z,r] of [[310,149,10],[835,141,10],[230,332,6],[828,692,9],[1124,340,6],[76,446,5],[847,160,4],[101,630,5]])
+      for(let u=-r;u<=r;u++)for(let v=-r;v<=r;v++)if(u*u+v*v<=r*r)land[(z+v)*W+x+u]=x<170?3:x>950?2:1;
+    coast=distance(land.map(n=>+!n));
+    for(const l of lakes)polygon(l,0);
+    for(const [r,...p] of rivers){
+      const f=new Uint8Array(N);line(f,p,r);
+      for(let i=0;i<N;i++)if(f[i])land[i]=0;
+    }
+    // Les berges restent sèches autour des bâtiments et des accès souterrains.
+    clearings=new Uint8Array(N);
+    for(const [k,[x,z]] of [...camps,...shelters,...caves].entries()){
+      const r=k===0?17:k<5?12:9;
+      for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
+        const d=Math.hypot(u,v);
+        if(d>r)continue;
+        const i=(z+v)*W+x+u;
+        land[i]=k===2?2:k===3?3:1;
+        clearings[i]=k+1;
+      }
+    }
+    water=distance(land.map(n=>+!n));
+    river=distance(land);
+    trail=new Uint8Array(N);deck=new Uint8Array(N);
+    for(const p of paths)line(trail,p,2);
+    for(const p of bridges.concat(piers))line(deck,p,2);
+    for(const [x,z,u,v] of bridges.concat(piers)){
+      const a=X(u)-X(x),b=Z(v)-Z(z),len=Math.hypot(a,b);
+      for(let t=3;t<len-1;t+=7)for(const side of [-3,3]){
+        const wx=X(x)+Math.round((t*a-side*b)/len),wz=Z(z)+Math.round((t*b+side*a)/len);
+        posts.add(wx+wz*4096);
+      }
+    }
+    peaks=new Float32Array(N);
+    // Couronne de sommets, cratère, mesas et cordons dunaires.
+    const hills=[[531,354,89,70,72],[624,342,97,76,69],[541,429,80,74,63],[635,428,93,66,73],
+      [677,447,60,54,39],[589,104,57,51,43],[659,113,65,56,49],[806,261,64,59,41],
+      [780,194,44,74,25],[287,308,44,41,20],[297,385,36,35,17],[854,525,39,41,19],
+      [876,344,41,37,22],[1044,437,42,45,33],[122,525,41,38,31],[369,181,54,52,15],[361,629,57,69,18]];
+    for(const [x,z,w,h,m] of hills)for(let v=z-h;v<=z+h;v++)for(let u=x-w;u<=x+w;u++){
+      const t=1-Math.hypot((u-x)/w,(v-z)/h);
+      if(t>0){const i=v*W+u;peaks[i]=Math.max(peaks[i],m*(m>38?t:Math.min(1,t*1.9)));}
+    }
+  }
+  function mix(a,b,t){return a+(b-a)*Math.min(1,Math.max(0,t));}
+  function sample(field,i,f,g){
+    const a=field[i],b=field[i+W];
+    return (a+(field[i+1]-a)*f)*(1-g)+(b+(field[i+W+1]-b)*f)*g;
+  }
+  const sea={island:0,h:14,biome:'ocean',path:false,wood:false,fall:0};
+  // Cache local borné, partagé par le relief, les biomes et la végétation.
+  const cache=new Array(65536);
+  function at(x,z){
+    if(!land)init();
+    if(x< -1355||x>1435||z< -975||z>973)return sea;
+    const k=((x&255)<<8)|(z&255),old=cache[k];
+    if(old&&old.x===x&&old.z===z&&old.seed===SEED)return old;
+    const px=(x+1360)/S,pz=(z+980)/S;
+    const u=px+(sn(px/11,pz/11,19)-.5)*3.3,v=pz+(sn(px/12,pz/12,37)-.5)*3.3;
+    const i=Math.floor(v)*W+Math.floor(u),j=Math.round(pz)*W+Math.round(px);
+    const val=field=>sample(field,i,u%1,v%1);
+    const path=!!trail[j],id=land[Math.round(v)*W+Math.round(u)];
+    const d=val(water),edge=val(coast),p=val(peaks);
+    const wood=!!deck[j]||path&&d<1.6;
+    let h,biome,fall=0;
+    if(!id){
+      h=20-Math.ceil(Math.min(7,.5+val(river)*.56));
+      biome='ocean';
+      if(Math.abs(px-579)<8&&pz>446&&pz<501&&edge>10){
+        fall=Math.round(mix(42,20,(pz-478)/5));
+        h=Math.max(h,fall-3);
+      }
+    }else{
+      const n=fbm(x/49,z/49,3,SEED+51),b=fbm(x/137,z/137,2,SEED+101);
+      const crater=Math.hypot((u-590)/1.15,v-390);
+      let rise=p*(.73+.50*n);
+      const main=Math.hypot(u-590,v-390)<158;
+      if(!main)rise=Math.floor(rise/4)*3.2;
+      if(main)rise*=1+.105*Math.cos(8*Math.atan2(v-390,u-590));
+      if(crater<46)rise=mix(Math.max(3,43-Math.abs(crater-24)*2.5),rise,(crater-27)/19);
+      const desert=(Math.hypot((u-360)/55,(v-628)/74)<1||Math.hypot((u-361)/47,(v-182)/60)<1);
+      const rock=(rise>8||crater<26)&&!desert;
+      if(Math.abs(px-579)<26&&pz>425&&pz<492){
+        const q=Math.max(0,1-Math.abs(px-579)/26)*Math.min(1,(pz-425)/20);
+        rise=Math.max(rise,q*mix(19,0,(pz-476)/16));
+      }
+      const base=5+5*b+3*n;
+      const bank=Math.min(d/13,edge/18);
+      const shore=rock?Math.min(1,d/5):Math.min(1,bank);
+      h=Math.floor(21+shore*(base+rise));
+      if(Math.abs(px-579)<16&&pz>435&&pz<490){
+        h=Math.max(h,Math.round(mix(21,43,Math.min((pz-435)/12,(487-pz)/8,(16-Math.abs(px-579))/10))));
+      }
+      const site=clearings[j];
+      if(site){
+        const point=sites[site-1],r=site===1?17:site<=5?12:9;
+        const blend=(r-Math.hypot(px-point[0],pz-point[1]))/(site===1?7:site<=5?2.5:3);
+        h=Math.round(mix(h,levels[site-1],blend));
+      }
+      if(path){
+        h=Math.min(h,Math.floor(21+Math.max(0,d-1.6)*1.25));
+        if(px<255&&px>184&&pz>450&&pz<505||px>902&&px<988&&pz>411&&pz<435)h=Math.min(h,22);
+      }
+      biome=desert||edge<6&&!rock?'beach':rock?'mountain':b>.49?'forest':'plain';
+    }
+    if(wood)h=21;
+    const alpine=Math.hypot(u-590,v-390)<158;
+    return cache[k]={x,z,seed:SEED,h,biome,island:id,path,wood,fall,alpine,fresh:!id&&edge>0,post:wood&&posts.has(x+z*4096)};
+  }
+  return {at,X,Z,camps,shelters,caves,bridges};
+})();
 function getIsland(wx,wz){
+  if(archipelago)return Atlas.at(wx,wz).island;
   function isleVal(isle,wx,wz){var dx=(wx-isle.cx)/isle.r,dz=(wz-isle.cz)/isle.r,d=Math.sqrt(dx*dx+dz*dz),edge=fbm(wx/80,wz/80,2,SEED+7777)*0.15;return 1-d+edge;}
   if(isleVal(ISLE_A,wx,wz)>0)return 1;if(isleVal(ISLE_B,wx,wz)>0)return 2;if(isleVal(ISLE_C,wx,wz)>0)return 3;return 0;
 }
@@ -77,7 +285,7 @@ function getBiomeC(wx,wz){
   if(rd<85)return'mountain';
   return(fbm(wx/80+900,wz/80+900,2,SEED+301)>0.45)?'forest':'plain';
 }
-function getBiome(wx,wz){var isl=getIsland(wx,wz);if(isl===1)return getBiomeA(wx,wz);if(isl===2)return getBiomeB(wx,wz);if(isl===3)return getBiomeC(wx,wz);return'ocean';}
+function getBiome(wx,wz){if(archipelago)return Atlas.at(wx,wz).biome;var isl=getIsland(wx,wz);if(isl===1)return getBiomeA(wx,wz);if(isl===2)return getBiomeB(wx,wz);if(isl===3)return getBiomeC(wx,wz);return'ocean';}
 
 function getHForIsle(wx,wz,isle,distFn){
   var d=distFn(wx,wz);
@@ -122,6 +330,7 @@ function getHForIsle(wx,wz,isle,distFn){
   return Math.max(SEA_LEVEL+1,Math.min(CHUNK_HEIGHT-8,h));
 }
 function getH(wx,wz){
+  if(archipelago)return Atlas.at(wx,wz).h;
   var isl=getIsland(wx,wz);
   if(isl===0){var nearA=isleDistA(wx,wz),nearB=isleDistB(wx,wz),nearC=isleDistC(wx,wz),cd=Math.min(nearA,nearB,nearC)-1.0,t=Math.max(0,Math.min(1,(-cd)*4)),floor=SEA_LEVEL-6+Math.floor(fbm(wx/80,wz/80,2,SEED+999)*4);return Math.max(3,Math.floor(floor+(SEA_LEVEL-1-floor)*t));}
   if(isl===1)return Math.floor(getHForIsle(wx,wz,ISLE_A,isleDistA));
@@ -132,7 +341,7 @@ function ckey(cx,cz){return cx+','+cz;}
 function setBlockRaw(wx,wy,wz,type){if(wy<0||wy>=CHUNK_HEIGHT)return;var cx=Math.floor(wx/CHUNK_SIZE),cz=Math.floor(wz/CHUNK_SIZE),data=chunks.get(ckey(cx,cz));if(!data)return;var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;}
 
 function getLakeCell(wx,wz){return{cx:Math.floor(wx/48)*48+24,cz:Math.floor(wz/48)*48+24};}
-function isLake(wx,wz){var biome=getBiome(wx,wz);if(biome==='ocean'||biome==='beach'||biome==='mountain')return false;var cell=getLakeCell(wx,wz);if(hash(cell.cx*3.1,cell.cz*2.7,SEED+4242)<0.70)return false;var h=getH(cell.cx,cell.cz);if(h<=SEA_LEVEL+2||h>SEA_LEVEL+40)return false;var radius=8+Math.floor(hash(cell.cx,cell.cz,SEED+1234)*8),dx=wx-cell.cx,dz=wz-cell.cz;return dx*dx+dz*dz<=radius*radius;}
+function isLake(wx,wz){if(archipelago)return Atlas.at(wx,wz).fresh;var biome=getBiome(wx,wz);if(biome==='ocean'||biome==='beach'||biome==='mountain')return false;var cell=getLakeCell(wx,wz);if(hash(cell.cx*3.1,cell.cz*2.7,SEED+4242)<0.70)return false;var h=getH(cell.cx,cell.cz);if(h<=SEA_LEVEL+2||h>SEA_LEVEL+40)return false;var radius=8+Math.floor(hash(cell.cx,cell.cz,SEED+1234)*8),dx=wx-cell.cx,dz=wz-cell.cz;return dx*dx+dz*dz<=radius*radius;}
 function getLakeSurfaceY(wx,wz){var cell=getLakeCell(wx,wz),minH=999;for(var dx=-6;dx<=6;dx+=3)for(var dz=-6;dz<=6;dz+=3){var hh=getH(cell.cx+dx,cell.cz+dz);if(hh>SEA_LEVEL+2&&hh<minH)minH=hh;}return minH>SEA_LEVEL+2?minH-1:SEA_LEVEL+3;}
 function lakeDepth(wx,wz){var cell=getLakeCell(wx,wz);return 1+Math.floor(hash(cell.cx,cell.cz,SEED+5678)*2);}
 
@@ -147,7 +356,7 @@ var _caveFogB={wx0:-300,wx1:300,wz0:-400,wz1:120};
 var _wasInCave=false;
 
 function caveInRegion(wx,wz){
-  if(getIsland(wx,wz)!==1)return false;
+  if(!archipelago&&getIsland(wx,wz)!==1)return false;
   var d=isleDistA(wx,wz);
   return d<0.50&&d>0.18&&wz<90&&wz>-380&&wx>-300&&wx<300;
 }
@@ -216,7 +425,15 @@ function initCaveNet(){
   var eN=pickEntrance(function(n){return n.cz*3-Math.abs(n.cx)*0.4;});
   var eS=pickEntrance(function(n){return -n.cz*3-Math.abs(n.cx)*0.4;});
   var eE=pickEntrance(function(n){return n.cx*3-Math.abs(n.cz)*0.25;});
-  [eN,eS,eE].forEach(function(e){
+  const doors=archipelago?Atlas.caves.map(([u,v])=>{
+    const x=Atlas.X(u),z=Atlas.Z(v);
+    return pickEntrance(n=>{
+      const a=n.cx*CELL+8,b=n.cz*CELL+8;
+      if(!getIsland(a,b)||getH(a,b)<=SEA_LEVEL+2)return -1e10;
+      return -Math.hypot(a-x,b-z);
+    });
+  }):[eN,eS,eE];
+  doors.forEach(function(e){
     if(!e)return;
     var kk=_ck(e.cx,e.cz);
     if(CAVE_NET.rooms[kk]==='entrance')return;
@@ -332,6 +549,27 @@ function carveMainCave(data,idx,cx,cz,ox,oz){
     set(8,Y,8,B_GRAVEL);set(7,Y,8,B_GRAVEL);set(8,Y,7,B_GRAVEL);set(9,Y,8,B_GRAVEL);
     set(4,Y+1,4,B_TORCH);set(11,Y+1,4,B_TORCH);set(4,Y+1,11,B_TORCH);set(11,Y+1,11,B_TORCH);
     set(6,Y,6,B_CHEST);
+    if(archipelago){
+      // Spirale praticable : dégager aussi le volume au-dessus de chaque marche.
+      const surface=getH(ox+8,oz+8);
+      for(let a=5;a<=10;a++)for(let b=5;b<=10;b++){
+        for(let h=Y;h<surface+12;h++){
+          if(a>=6&&a<=9&&b>=6&&b<=9||h>=surface)set(a,h,b,B_AIR);
+        }
+        if(a===5||b===5||a===10||b===10)set(a,surface-1,b,B_STONE);
+      }
+      const ring=[[6,6],[6,7],[6,8],[6,9],[7,9],[8,9],[9,9],[9,8],[9,7],[9,6],[8,6],[7,6]];
+      for(let h=surface-1;h>=Y;h--){
+        const [a,b]=ring[(surface-1-h)%12];
+        set(a,h,b,B_STONE);
+        if(h%5===0)set(a,h+1,b,B_TORCH);
+      }
+      for(const [a,b] of [[5,5],[5,10],[10,5],[10,10]]){
+        set(a,surface,b,B_STONE);set(a,surface+1,b,B_TORCH);
+      }
+      set(4,Y,6,B_CHEST);
+      return;
+    }
     // Puits 3x3 + escalier + arche visible en surface
     var h0=getH(ox+8,oz+8);
     for(var sy=Y;sy<=h0+2;sy++){
@@ -460,9 +698,10 @@ function treePlan(x,z,ground,biome){
   return {x,z,ground,kind,top:ground+height};
 }
 function naturalTree(x,z,h,biome){
+  if(archipelago){const t=Atlas.at(x,z);if(t.path||t.wood)return;}
   if((biome==='forest'||biome==='plain')&&h>SEA_LEVEL&&h<CHUNK_HEIGHT-12&&
     hash(x*3.7,z*4.1,SEED+999)>(biome==='forest'?.975:.988))return treePlan(x,z,h,biome);
-  if(biome==='mountain'&&h>SEA_LEVEL+5&&h<=SEA_LEVEL+22&&h<CHUNK_HEIGHT-16&&
+  if(biome==='mountain'&&h>SEA_LEVEL+5&&h<=SEA_LEVEL+(archipelago&&!Atlas.at(x,z).alpine?38:22)&&h<CHUNK_HEIGHT-16&&
     hash(x*2.9,z*3.7,SEED+888)>.990)return treePlan(x,z,h,biome);
 }
 function treeCrown({x,z,top,kind},emit){
@@ -485,6 +724,7 @@ function treeCrown({x,z,top,kind},emit){
 }
 // Même hauteur au bord des lacs, y compris pour les arbres de la région voisine.
 function shoreHeight(x,z,h){
+  if(archipelago)return h;
   for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
     if(isLake(x+a,z+b))return Math.max(h,getLakeSurfaceY(x+a,z+b)+1);
   }
@@ -498,7 +738,7 @@ function fillTreeCrowns(list,data,ox,oz){
     const x=ox+a,z=oz+b;
     if(hash(x*3.7,z*4.1,SEED+999)<=.975&&hash(x*2.9,z*3.7,SEED+888)<=.990)continue;
     const h=getH(x,z);
-    if(h>SEA_LEVEL+2&&isLake(x,z))continue;
+    if(!archipelago&&h>SEA_LEVEL+2&&isLake(x,z))continue;
     const tr=naturalTree(x,z,shoreHeight(x,z,h),getBiome(x,z));
     if(tr)list.push(tr);
   }
@@ -521,16 +761,21 @@ function genChunk(cx,cz){
   var treeList=[];
   for(var lx=0;lx<CS;lx++)for(var lz=0;lz<CS;lz++){
     var wx=cx*CS+lx,wz=cz*CS+lz,h=getH(wx,wz),biome=getBiome(wx,wz);
-    var lake=h>SEA_LEVEL+2&&isLake(wx,wz),lakeLevel=lake?getLakeSurfaceY(wx,wz):0,lakeBot=lake?lakeLevel-lakeDepth(wx,wz):0;
+    var lake=!archipelago&&h>SEA_LEVEL+2&&isLake(wx,wz),lakeLevel=lake?getLakeSurfaceY(wx,wz):0,lakeBot=lake?lakeLevel-lakeDepth(wx,wz):0;
     if(lake){h=lakeBot;}
     else h=shoreHeight(wx,wz,h);
     var beach=biome==='beach'||(biome==='ocean'&&h>=SEA_LEVEL-1),snowLine=h>SEA_LEVEL+48,highMtn=biome==='mountain'&&h>SEA_LEVEL+22;
+    const terrain=archipelago?Atlas.at(wx,wz):null;
+    if(terrain){
+      snowLine=terrain.alpine&&h>SEA_LEVEL+58;
+      highMtn=biome==='mountain'&&(terrain.alpine?h>SEA_LEVEL+30:h>SEA_LEVEL+36);
+    }
     var surfNoise=hash(wx*3.7+5,wz*2.9+7,SEED+42);
     for(var y=0;y<CH;y++){
       var b=B_AIR;
       if(y===0)b=B_STONE;
       else if(y<h){
-        if(y>=h-1){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine)b=B_SNOW;else if(highMtn){b=h>SEA_LEVEL+28&&surfNoise>0.32?B_SNOW:(surfNoise>0.38?B_STONE:B_GRAVEL);}else if(biome==='mountain')b=surfNoise>0.62?B_STONE:(surfNoise>0.38?B_GRAVEL:B_GRASS);else b=B_GRASS;}
+        if(y>=h-1){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine)b=B_SNOW;else if(highMtn){b=(terrain?terrain.alpine&&h>SEA_LEVEL+44:h>SEA_LEVEL+28)&&surfNoise>0.32?B_SNOW:(surfNoise>0.38?B_STONE:B_GRAVEL);}else if(biome==='mountain')b=surfNoise>0.62?B_STONE:(surfNoise>0.38?B_GRAVEL:B_GRASS);else b=B_GRASS;}
         else if(y>=h-2){if(beach)b=B_SAND;else if(lake)b=B_GRAVEL;else if(snowLine||highMtn)b=hash(wx*1.3,wz*2.1+y,SEED+90)>0.35?B_STONE:B_GRAVEL;else b=B_DIRT;}
         else if(y>=h-6){if(beach||lake)b=B_SAND;else if(highMtn||biome==='mountain'){var fn=hash(wx*1.7+y*0.3,wz*2.3+y*0.2,SEED+91);b=fn>0.42?B_STONE:fn>0.18?B_GRAVEL:B_DIRT;}else b=B_DIRT;}
         else{b=B_STONE;var vn=hash(wx+y*3.1,wz*4.3+y,SEED+77);if(vn>0.88)b=B_COAL;else if(vn>0.82)b=B_GRAVEL;if(hash(wx*5+y,wz*3,SEED+33)>0.89&&y<h-8&&y>3)b=B_IRON;}
@@ -538,8 +783,23 @@ function genChunk(cx,cz){
       else if(lake&&y>=h&&y<=lakeLevel)b=B_WATER;
       data[idx(lx,y,lz)]=b;
     }
+    if(terrain){
+      const site=terrain;
+      if(site.wood){
+        // Tablier continu, piles et eau sous les ponts.
+        for(let y=14;y<20;y++)data[idx(lx,y,lz)]=site.post?B_WOOD:B_WATER;
+        data[idx(lx,20,lz)]=B_WOOD;
+        if(site.post)data[idx(lx,21,lz)]=B_FENCE;
+        continue;
+      }
+      if(site.fall>20){for(let y=h;y<site.fall;y++)data[idx(lx,y,lz)]=B_WATER;continue;}
+      if(site.path){
+        data[idx(lx,h-1,lz)]=surfNoise>.74?B_GRAVEL:B_SAND;
+        continue;
+      }
+    }
     if(lake)continue;
-    if(biome==='mountain'&&h>SEA_LEVEL+12){
+    if(!archipelago&&biome==='mountain'&&h>SEA_LEVEL+12){
       var rn=hash(wx*2.3,wz*1.7,SEED+500);
       if(rn>(highMtn?0.58:0.78)){var rh=1+Math.floor(rn*(highMtn?5:2));for(var ry=h;ry<h+rh&&ry<CH;ry++)if(lx>=0&&lx<CS&&lz>=0&&lz<CS)data[idx(lx,ry,lz)]=snowLine?B_SNOW:B_STONE;
         var dirs2=[[1,0],[-1,0],[0,1],[0,-1]];for(var di3=0;di3<dirs2.length;di3++){var nlx=lx+dirs2[di3][0],nlz=lz+dirs2[di3][1];if(nlx>=0&&nlx<CS&&nlz>=0&&nlz<CS){var nh2=getH(ox+nlx,oz+nlz);if(hash(ox+nlx,oz+nlz,SEED+501)>0.5)data[idx(nlx,nh2,nlz)]=B_GRAVEL;}}}
@@ -609,6 +869,12 @@ function genChunk(cx,cz){
         }
       }
     }
+  }
+  if(archipelago&&!genChunk._villages){
+    genChunk._villages=Atlas.camps.map(([u,v],plan)=>{
+      const x=Atlas.X(u),z=Atlas.Z(v);
+      return {x,z,plan,h:getH(x,z)-1,name:villagePlans[plan].name};
+    });
   }
   if(!genChunk._villages){
     genChunk._villages=[];
@@ -923,6 +1189,10 @@ const campArt=(()=>{
 // Garder les sites déjà présents, puis compléter les îles qui en ont moins de six.
 // L'ordre dépend de la graine et non de l'ordre de chargement des régions.
 function ruinSites(villages){
+  if(archipelago)return new Map(Atlas.shelters.map(([u,v],kind)=>{
+    const x=Math.floor(Atlas.X(u)/16),z=Math.floor(Atlas.Z(v)/16);
+    return [ckey(x,z),{kind,h:getH(16*x+8,16*z+8)}];
+  }));
   const sites=[],reserve=[],size=CHUNK_SIZE;
   const radius=Math.ceil(ISLE_A.r*1.15/size)+1;
   for(let cx=-radius;cx<=radius;cx++)for(let cz=-radius;cz<=radius;cz++){

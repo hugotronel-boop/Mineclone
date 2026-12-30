@@ -807,7 +807,8 @@ function isInWater(x,y,z){return getBlock(Math.floor(x),Math.floor(y),Math.floor
 
 function waterTopY(x,z){
   var ix=Math.floor(x),iz=Math.floor(z);
-  var y0=Math.min(CHUNK_HEIGHT-2,SEA_LEVEL+12);
+  if(archipelago&&Atlas.at(ix,iz).wood&&getBlock(ix,20,iz)===B_WOOD)return null;
+  var y0=Math.min(CHUNK_HEIGHT-2,archipelago?Math.max(32,Atlas.at(ix,iz).fall):SEA_LEVEL+12);
   for(var y=y0;y>=1;y--){
     if(getBlock(ix,y,iz)===B_WATER&&getBlock(ix,y+1,iz)!==B_WATER)return y+0.875;
   }
@@ -1239,16 +1240,13 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
   var bsmm=document.getElementById('btn-settings-mainmenu');
   if(bsmm)bsmm.addEventListener('pointerdown',function(e){
     e.stopPropagation();
-    saveGame(false);
-    // Réinitialiser l'état du jeu
+    if(!saveGame(false)){
+      alert('Sauvegarde impossible. Vérifie ton espace de stockage avant de quitter.');
+      return;
+    }
+    // Éviter de partager les régions, les coffres ou les entités entre les deux mondes.
     gameStarted=false;
-    closeSettings();
-    document.body.classList.add('menu');document.getElementById('overlay').style.display='flex';if(window._titleArtStart)_titleArtStart();
-    document.getElementById('survival-bars').style.display='none';
-    document.getElementById('paused').style.display='none';
-    if(mouseLocked)document.exitPointerLock();
-    refreshMenuButtons();
-    showSaveIndicator('💾 Partie sauvegardée');
+    window.location.reload();
   });
 })();
   var bsa=document.getElementById('btn-settings-apply');if(bsa)bsa.addEventListener('pointerdown',function(e){
@@ -1278,13 +1276,22 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 // Fonction centrale : met à jour les boutons de la page d'accueil selon l'état de la save
 
 function refreshMenuButtons(){
+  const picker=document.getElementById('world-slot');
+  const classic=hasSave(CLASSIC_SAVE);
+  picker.style.display=classic?'block':'none';
+  if(!classic)picker.value='arch';
+  SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:ARCH_SAVE;
+  archipelago=SAVE_KEY===ARCH_SAVE;
   var hasSv=hasSave();
   var cb=document.getElementById('continueBtn');
   var sb=document.getElementById('startBtn');
   var db=document.getElementById('deleteSaveMenuBtn');
   var set=document.getElementById('btn-settings-open');
   if(cb)cb.style.display=hasSv?'block':'none';
-  if(sb){sb.style.display='block';sb.textContent=hasSv?'Nouvelle partie (ecrase la sauvegarde)':'Nouvelle partie';}
+  if(sb){
+    sb.style.display=archipelago?'block':'none';
+    sb.textContent=hasSv?'Nouvelle partie (écrase cet archipel)':'Nouvelle partie · Archipel';
+  }
   if(set)set.style.display='block';
   if(db)db.style.display=hasSv?'block':'none';
 }
@@ -1387,7 +1394,10 @@ function initTitleArt(){
 }
 window.addEventListener('load',function(){if(typeof initTitleArt==='function')initTitleArt();});
 
-window.addEventListener("load",function(){refreshMenuButtons();});
+window.addEventListener("load",function(){
+  document.getElementById('world-slot').addEventListener('change',refreshMenuButtons);
+  refreshMenuButtons();
+});
 
 // Bouton supprimer sauvegarde (page d'accueil)
 (function(){
@@ -1424,15 +1434,20 @@ function hideOverlayAndBoot(loadSave){
   gameStarted=true;
   try{
   applySettings();
+  if(!loadSave){SAVE_KEY=ARCH_SAVE;archipelago=true;}
+  _fogMapBounds=archipelago?{wx0:-1360,wx1:1440,wz0:-980,wz1:980}:{wx0:-900,wx1:1400,wz0:-900,wz1:900};
   if(!loadSave){
-    SEED=(SETTINGS.seed&&SETTINGS.seed>0)?SETTINGS.seed:(Math.random()*999999)|0;
+    SEED=(SETTINGS.seed&&SETTINGS.seed>0)?SETTINGS.seed:9359;
     CAVE_NET.ready=false;
     CAVE_NET.open={};CAVE_NET.conn={};CAVE_NET.rooms={};
     CAVE_NET.entrances=[];CAVE_NET.camps=[];CAVE_NET.safes=[];CAVE_NET.loots=[];CAVE_NET.campSpawns=[];
     genChunk._villages=null;genChunk._villageSpawns=null;
   }
   var saveLoaded=false;
-  if(loadSave){ try{ saveLoaded=loadGame(); }catch(e){} }
+  if(loadSave){
+    saveLoaded=loadGame();
+    if(!saveLoaded)throw new Error('Sauvegarde illisible');
+  }
   _modifiedBlocksEnabled=true;
   spawnPlayer();showHudEditBtn();
   spawnInitialAnimals();updateBars();initWeatherCanvas();
