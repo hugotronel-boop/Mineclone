@@ -185,9 +185,9 @@ function vxBox(g,mat,sx,sy,sz,px,py,pz){
 }
 function addChestModel(g){
   var u=1/16;
-  var bark=new THREE.MeshBasicMaterial({color:0x6b4a26});
-  var barkD=new THREE.MeshBasicMaterial({color:0x4a3014});
-  var rope=new THREE.MeshBasicMaterial({color:0xc2a070});
+  var bark=SurfaceNoise.solid(0x6b4a26,'bark');
+  var barkD=SurfaceNoise.solid(0x4a3014,'bark');
+  var rope=SurfaceNoise.solid(0xc2a070,'cloth');
   vxBox(g,barkD,2.2*u,12*u,2.2*u, 6*u,6*u, 6*u);
   vxBox(g,barkD,2.2*u,12*u,2.2*u,-6*u,6*u, 6*u);
   vxBox(g,barkD,2.2*u,12*u,2.2*u, 6*u,6*u,-6*u);
@@ -208,9 +208,9 @@ function addChestModel(g){
 }
 function addCollectorModel(g,full){
   var u=1/16;
-  var wood=new THREE.MeshBasicMaterial({color:0x8b5a2b});
-  var woodD=new THREE.MeshBasicMaterial({color:0x5a3814});
-  var iron=new THREE.MeshBasicMaterial({color:0x6a6a72});
+  var wood=SurfaceNoise.solid(0x8b5a2b,'plank');
+  var woodD=SurfaceNoise.solid(0x5a3814,'plank');
+  var iron=SurfaceNoise.solid(0x6a6a72,'metal');
   var dark=new THREE.MeshBasicMaterial({color:0x1a1008});
   var water=new THREE.MeshBasicMaterial({color:0x3aa8e0,transparent:true,opacity:0.8});
   var glow=new THREE.MeshBasicMaterial({color:0x8ad4ff,transparent:true,opacity:0.55});

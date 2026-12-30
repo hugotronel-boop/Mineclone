@@ -52,24 +52,21 @@ function makeCreatureModel(type){
   const atlas=document.createElement('canvas');
   atlas.width=atlas.height=256;
   const ctx=atlas.getContext('2d'), tiles=new Map();
-  let active, top=0, seed=1753;
-  function grain(){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    return seed/4294967296;
-  }
+  const pixels=ctx.createImageData(256,256);
+  const animalStyle=type==='snake'?'scales':type==='sheep'?'wool':
+                    type==='wolfpack'||!def.hostile?'fur':'cloth';
+  const patternSeed=Array.from(type).reduce((h,ch)=>Math.imul(h,31)+ch.charCodeAt(0),1753);
+  let active,top=0;
   // Ombres peintes par face : la lumière nocturne du moteur est additive.
   function tile(color,side){
-    const shade=light[side];
+    const shade=light[side], pigment=color;
+    const protectedDetail=color===ink||color===def.eyeColor||color===0xff542b||color===0xfff9f0;
     color=(Math.round((color>>16)*shade)<<16)|
           (Math.round(((color>>8)&255)*shade)<<8)|Math.round((color&255)*shade);
     if(tiles.has(color))return tiles.get(color);
     const n=tiles.size, x=(n%16)*16, y=Math.floor(n/16)*16;
-    ctx.fillStyle='#'+color.toString(16).padStart(6,'0');
-    ctx.fillRect(x,y,16,16);
-    for(let i=0;i<50;i++){
-      ctx.fillStyle=i%3?'rgba(26,12,32,.085)':'rgba(255,235,195,.105)';
-      ctx.fillRect(x+Math.floor(grain()*15),y+Math.floor(grain()*16),i%4?1:2,1);
-    }
+    const profile=protectedDetail?null:pigment===steel?'metal':animalStyle;
+    SurfaceNoise.fillTile(pixels,x,y,color,profile,patternSeed^pigment^side);
     const uv=[x,y];tiles.set(color,uv);return uv;
   }
   // Coordonnées en pixels, +Z vers le museau. Chaque pièce a son propre pivot.
@@ -474,6 +471,7 @@ function makeCreatureModel(type){
     g.setAttribute('brightness',new THREE.Float32BufferAttribute(p.br,1));
     delete p.pos;delete p.uv;delete p.br;
   }
+  ctx.putImageData(pixels,0,0);
   return {parts,top,texture:new THREE.CanvasTexture(atlas)};
 }
 
@@ -657,9 +655,9 @@ function updateAmmoHud(){
 }
 function makePebbleMesh(){
   var g=new THREE.Group();
-  var a=new THREE.MeshBasicMaterial({color:0x8a8680});
-  var b=new THREE.MeshBasicMaterial({color:0x6a6660});
-  var c=new THREE.MeshBasicMaterial({color:0xa8a298});
+  var a=SurfaceNoise.solid(0x8a8680,'stone');
+  var b=SurfaceNoise.solid(0x6a6660,'stone');
+  var c=SurfaceNoise.solid(0xa8a298,'stone');
   var m1=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.08,0.13),a);
   m1.position.set(0,0.04,0);
   var m2=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.06,0.10),b);

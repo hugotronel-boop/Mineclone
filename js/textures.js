@@ -153,62 +153,42 @@ function makeLeafTex(){
   }
   return mcTexFrom(img);
 }
+// Deux nappes de bruit périodique glissent à des vitesses différentes.
+// Le calcul fractal et le tampon de pixels sont partagés par tous les lacs.
 var _waterShared=null,_waterAnimT=0,_waterFrame=0;
-var _wGrid=new Float32Array(256),_wGridN=new Float32Array(256),_wGrid2=new Float32Array(256),_wGrid3=new Float32Array(256);
-function tickMinecraftWater(){
-  var i,j,k,f,l;
-  for(i=0;i<16;i++){
-    for(j=0;j<16;j++){
-      f=0;
-      for(k=i-1;k<=i+1;k++){
-        l=k&15;
-        f+=_wGrid[l+(j&15)*16];
-      }
-      _wGridN[i+j*16]=f/3.3+_wGrid2[i+j*16]*0.8;
-    }
-  }
-  for(i=0;i<16;i++){
-    for(j=0;j<16;j++){
-      var idx=i+j*16;
-      _wGrid2[idx]+=_wGrid3[idx]*0.05;
-      if(_wGrid2[idx]<0)_wGrid2[idx]=0;
-      _wGrid3[idx]-=0.1;
-      if(Math.random()<0.05)_wGrid3[idx]=0.5;
-    }
-  }
-  var tmp=_wGridN;_wGridN=_wGrid;_wGrid=tmp;
-}
+var _waterField=new Float32Array(64*64),_waterPixels=null;
 function blitMinecraftWater(ctx){
-  var img=ctx.createImageData(16,16),d=img.data;
-  for(var p=0;p<256;p++){
-    var f=_wGrid[p];
-    if(f>1)f=1;if(f<0)f=0;
-    var f1=f*f;
-    d[p*4]=(32+f1*32)|0;
-    d[p*4+1]=(50+f1*64)|0;
-    d[p*4+2]=255;
-    d[p*4+3]=(146+f1*50)|0;
+  const d=_waterPixels.data,t=_waterFrame;
+  for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+    const i=4*(x+y*64), base=_waterField[x+y*64];
+    const a=_waterField[((x+t)&63)+64*y];
+    const b=_waterField[x+64*((y-(t>>1))&63)];
+    const wave=a*.55+b*.45, ripple=Math.max(0,1-Math.abs(wave-.18)*12);
+    const glint=ripple*ripple*32;
+    d[i]=30+wave*19+glint;
+    d[i+1]=111+base*24+wave*33+glint;
+    d[i+2]=193+wave*28+glint;
+    d[i+3]=163+base*19+wave*20;
   }
-  var tcv=document.createElement('canvas');tcv.width=tcv.height=16;
-  tcv.getContext('2d').putImageData(img,0,0);
-  ctx.imageSmoothingEnabled=false;
-  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
-  ctx.drawImage(tcv,0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.putImageData(_waterPixels,0,0);
 }
 function makeWaterTex(){
   if(_waterShared)return _waterShared;
-  var cv=cv32(),ctx=cv.getContext('2d');
-  for(var w=0;w<48;w++)tickMinecraftWater();
+  const cv=document.createElement('canvas');cv.width=cv.height=64;
+  const ctx=cv.getContext('2d');
+  _waterPixels=ctx.createImageData(64,64);
+  for(let y=0;y<64;y++)for(let x=0;x<64;x++)
+    _waterField[x+y*64]=SurfaceNoise.fractal(x/64,y/64,5,12,997);
   blitMinecraftWater(ctx);
   _waterShared=new THREE.CanvasTexture(cv);
   return _waterShared;
 }
 function updateWaterAnim(dt){
+  const tick=isMobile ? .10 : .08;
   _waterAnimT+=dt;
-  if(_waterAnimT<(isMobile?0.08:0.05))return;
-  _waterAnimT=0;
-  if(!_waterShared||!_waterShared._cv)return;
-  tickMinecraftWater();
+  if(_waterAnimT<tick||!_waterShared)return;
+  _waterFrame=(_waterFrame+Math.floor(_waterAnimT/tick))&127;
+  _waterAnimT%=tick;
   blitMinecraftWater(_waterShared._cv.getContext('2d'));
   _waterShared._dirty=true;
 }
@@ -660,6 +640,8 @@ TEX[B_TENT]={top:makeTentTopTex(),side:makeTentSideTex(),bot:makeTentTopTex()};
 TEX[B_BED]={top:makeBedTopTex(),side:makeBedSideTex(),bot:makeBedSideTex()};
 TEX[B_STUMP]={top:makeStumpTopTex(),side:makeStumpSideTex(),bot:makeStumpSideTex()};
 TEX[B_SAPLING]={top:makeSaplingTex(),side:makeSaplingTex(),bot:makeSaplingTex()};
+
+SurfaceNoise.bakeBlocks(TEX);
 
 function drawIcon(blockId,canvasId){
   var cv=document.getElementById(canvasId);if(!cv)return;

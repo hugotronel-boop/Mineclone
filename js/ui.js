@@ -461,13 +461,13 @@ function fbApplyCamera(){
 // ════════════════════════════════════════════════════════
 var VM={ready:false,group:null,parts:{},anim:'idle',t:0,dur:0.22,style:'punch',itemId:-2,bobT:0};
 
-function _vmTex(base,shade,hi){
+function _vmTex(base,shade,hi,kind){
   var cv=document.createElement('canvas');cv.width=cv.height=16;
   var ctx=cv.getContext('2d');
   ctx.fillStyle=base;ctx.fillRect(0,0,16,16);
   ctx.fillStyle=shade;ctx.fillRect(0,0,16,4);ctx.fillRect(12,0,4,16);ctx.fillRect(0,12,16,4);
   if(hi){ctx.fillStyle=hi;ctx.fillRect(3,3,6,6);}
-  return new THREE.CanvasTexture(cv);
+  return new THREE.CanvasTexture(SurfaceNoise.paint(cv,kind,775));
 }
 function _vmBox(w,h,d,tex){
   var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshBasicMaterial({map:tex,depthTest:false}));
@@ -475,8 +475,8 @@ function _vmBox(w,h,d,tex){
 }
 function buildViewmodel(){
   if(VM.ready||typeof scene==='undefined')return;
-  var skin=_vmTex('#c4a07a','#8a6048','#e0c4a0');
-  var cloth=_vmTex('#3d4a28','#2a3418','#5a6a38');
+  var skin=_vmTex('#c4a07a','#8a6048','#e0c4a0','skin');
+  var cloth=_vmTex('#3d4a28','#2a3418','#5a6a38','cloth');
   var g=new THREE.Group();
   VM.parts.lUpper=_vmBox(0.10,0.22,0.10,cloth);
   VM.parts.lLower=_vmBox(0.09,0.18,0.09,skin);
@@ -618,7 +618,7 @@ function updateFlames(){
     if(!arr)return;
     for(var i=0;i<arr.length;i++){
       var f=arr[i], k=f.kind==='camp'?11:17;
-      var sfl=0.7+0.3*Math.sin(t*k+f.ph)+0.12*Math.sin(t*k*1.73+f.ph*2.1);
+      var sfl=0.7+0.3*Math.sin(t*k+f.ph)+0.17*SurfaceNoise.field(t*.12,f.ph,61,7,189);
       if(sfl<0.5)sfl=0.5;
       f.core.position.y=f.cy+(sfl-1)*0.12;
       f.tip.position.y=f.ty+(sfl-1)*0.2;
@@ -693,7 +693,9 @@ function animate(now){
   else if(phase==='dusk'){skyRGB=sm<0.5?lC(SD,SDK,sm*2):lC(SDK,SN,(sm-0.5)*2);ambientBoost=lF(0,-0.94,sm);}
   else if(phase==='night'){skyRGB=SN;ambientBoost=-0.94;}
   else{skyRGB=sm<0.5?lC(SN,SDW,sm*2):lC(SDW,SD,(sm-0.5)*2);ambientBoost=lF(-0.94,0,sm);}
-  if(isInWater(player.pos.x,player.pos.y,player.pos.z)){skyRGB=[0.04,0.25,0.50];ambientBoost=-0.45;}
+  var underwater=isInWater(player.pos.x,player.pos.y,player.pos.z);
+  updateCloudLayer(dt,underwater);
+  if(underwater){skyRGB=[0.04,0.25,0.50];ambientBoost=-0.45;}
 
   // Météo : modifie couleur de ciel et brouillard 3D
   var wxR=getWeatherMods();

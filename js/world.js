@@ -10,6 +10,36 @@ var sun=new THREE.DirectionalLight(0xfff5d0,0.9);sun.position.set(100,200,100);s
 var chunks=new Map(),chunkMeshes=new Map();
 var SEED=Math.random()*1000;
 
+// Couche de nuages dessinée avant le décor, sans écrire dans le tampon de profondeur.
+function buildCloudLayer(){
+  const cv=document.createElement('canvas');cv.width=cv.height=128;
+  const ctx=cv.getContext('2d'),img=ctx.createImageData(128,128);
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    const n=SurfaceNoise.fractal(x/128,y/128,7,10,419);
+    const i=4*(x+y*128);
+    img.data[i]=222+42*n;img.data[i+1]=232+32*n;img.data[i+2]=248+12*n;
+    img.data[i+3]=Math.max(0,Math.min(186,Math.floor((n-.06)*11)*39));
+  }
+  ctx.putImageData(img,0,0);
+  const geo=new THREE.PlaneGeometry(1280,1280);
+  const uv=geo.attributes.uv.array;
+  for(let i=0;i<uv.length;i++)uv[i]*=8;
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true}));
+  mesh.rotation.x=Math.PI/2;
+  scene.add(mesh);
+  return mesh;
+}
+var cloudLayer=buildCloudLayer(),cloudWind=0;
+function updateCloudLayer(dt,underwater){
+  cloudWind=(cloudWind+dt*1.35)%160;
+  const eye=camera.position,p=cloudLayer.position;
+  cloudLayer.visible=!underwater&&phase!=='night';
+  // Le plan se recentre d'une période entière, sans glisser avec le joueur.
+  p.x=Math.round((eye.x-cloudWind)/160)*160+cloudWind;
+  p.z=Math.round(eye.z/160)*160;
+  p.y=eye.y+Math.min(82,camera.far*.38);
+}
+
 function hash(x,z,s){var h=Math.sin(x*127.1+z*311.7+s*43.3)*43758.5453;return h-Math.floor(h);}
 function sn(x,z,s){var ix=Math.floor(x),iz=Math.floor(z),ux=x-ix,uz=z-iz,sx=ux*ux*(3-2*ux),sz=uz*uz*(3-2*uz);return hash(ix,iz,s)*(1-sx)*(1-sz)+hash(ix+1,iz,s)*sx*(1-sz)+hash(ix,iz+1,s)*(1-sx)*sz+hash(ix+1,iz+1,s)*sx*sz;}
 function fbm(x,z,oct,s){var v=0,a=1,f=1,mx=0;for(var i=0;i<oct;i++){v+=sn(x*f,z*f,s+i*100)*a;mx+=a;a*=0.5;f*=2;}return v/mx;}
@@ -1234,7 +1264,8 @@ function buildMesh(cx,cz){
       for(var dz=0;dz<wd;dz++)for(var dx=0;dx<ww;dx++)wvis[lx+dx+(lz+dz)*CS]=1;
       var x0=ox+lx,z0=oz+lz,x1=x0+ww,z1=z0+wd,ty=y+WATER_TOP,wq=wC;
       wP.push(x0,ty,z1, x1,ty,z1, x1,ty,z0, x0,ty,z0);
-      wU.push(x0,z1, x1,z1, x1,z0, x0,z0);
+      // UV locales : ne pas perdre de précision sur les îles éloignées.
+      wU.push(lx/4,(lz+wd)/4, (lx+ww)/4,(lz+wd)/4, (lx+ww)/4,lz/4, lx/4,lz/4);
       for(var wb=0;wb<4;wb++)wB.push(1.0);
       wI.push(wq,wq+1,wq+2, wq,wq+2,wq+3);
       wI.push(wq,wq+3,wq+2, wq,wq+2,wq+1);
@@ -1250,7 +1281,8 @@ function buildMesh(cx,cz){
       if(waterNb(lx+wd.dx,y,lz+wd.dz)!==B_AIR)continue;
       var nab=waterNb(lx+wd.dx,y+1,lz+wd.dz)===B_WATER,tF=nab?y+1.0:y+WATER_TOP,wq3=wC;
       wP.push(wx6+wd.bx[0],y,wz6+wd.bz[0], wx6+wd.bx[1],y,wz6+wd.bz[1], wx6+wd.bx[2],tF,wz6+wd.bz[2], wx6+wd.bx[3],topY,wz6+wd.bz[3]);
-      wU.push(0,1, 1,1, 1,0, 0,0);
+      var wu=(wi<2?lx:lz)/4;
+      wU.push(wu,.25, wu+.25,.25, wu+.25,0, wu,0);
       for(var wb3=0;wb3<4;wb3++)wB.push(0.85);
       wI.push(wq3,wq3+1,wq3+2, wq3,wq3+2,wq3+3);
       wI.push(wq3,wq3+3,wq3+2, wq3,wq3+2,wq3+1);
@@ -1258,17 +1290,27 @@ function buildMesh(cx,cz){
     }
   }
   var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
-  for(var bk in bkts){var b=bkts[bk];if(!b.cnt)continue;var geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));geo.setAttribute('brightness',new THREE.Float32BufferAttribute(b.br,1));geo.index=new Uint16Array(b.idx);var tex=TEX[b.id]?TEX[b.id][b.face]:null;group.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})));}
+  for(var bk in bkts){
+    var b=bkts[bk];if(!b.cnt)continue;
+    var base=TEX[b.id]?TEX[b.id][b.face]:null;
+    var tex=SurfaceNoise.mapChunk(b,base,SEED);
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
+    geo.setAttribute('brightness',new THREE.Float32BufferAttribute(b.br,1));
+    geo.index=new Uint16Array(b.idx);
+    group.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})));
+  }
   if(wC>0){var wgeo=new THREE.BufferGeometry();wgeo.setAttribute('position',new THREE.Float32BufferAttribute(wP,3));wgeo.setAttribute('uv',new THREE.Float32BufferAttribute(wU,2));wgeo.setAttribute('brightness',new THREE.Float32BufferAttribute(wB,1));wgeo.index=new Uint16Array(wI);group.add(new THREE.Mesh(wgeo,new THREE.MeshBasicMaterial({map:TEX[B_WATER]?TEX[B_WATER].top:null,transparent:true,opacity:0.88})));}
-    var bark=new THREE.MeshBasicMaterial({color:0x6b4a26});
-  var barkD=new THREE.MeshBasicMaterial({color:0x4a3014});
-  var barkL=new THREE.MeshBasicMaterial({color:0x8a6234});
-  var ropeM=new THREE.MeshBasicMaterial({color:0xc2a070});
-  var leafM=new THREE.MeshBasicMaterial({color:0x4a6a28});
-  var stoneM=new THREE.MeshBasicMaterial({color:0x7a7870});
+    var bark=SurfaceNoise.solid(0x6b4a26,'bark');
+  var barkD=SurfaceNoise.solid(0x4a3014,'bark');
+  var barkL=SurfaceNoise.solid(0x8a6234,'bark');
+  var ropeM=SurfaceNoise.solid(0xc2a070,'cloth');
+  var leafM=SurfaceNoise.solid(0x4a6a28,'leaf');
+  var stoneM=SurfaceNoise.solid(0x7a7870,'stone');
   var fireM=new THREE.MeshBasicMaterial({color:0xff6418});
   var fireL=new THREE.MeshBasicMaterial({color:0xffe060});
-  var clothM=new THREE.MeshBasicMaterial({color:0x8a6a40});
+  var clothM=SurfaceNoise.solid(0x8a6a40,'cloth');
   function wbox(mat,sx,sy,sz,px,py,pz){
     var m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);
     m.position.set(px,py,pz);return m;
@@ -1531,8 +1573,8 @@ function buildMesh(cx,cz){
     cg.rotation.y=yawFromDir(blockDirAt(ox+clx,cy,oz+clz));
     group.add(cg);
   }
-  var grillTopM=new THREE.MeshBasicMaterial({map:makeGrillTopTex()});
-  var grillSideM=new THREE.MeshBasicMaterial({map:makeGrillSideTex()});
+  var grillTopM=new THREE.MeshBasicMaterial({map:TEX[B_GRILL].top});
+  var grillSideM=new THREE.MeshBasicMaterial({map:TEX[B_GRILL].side});
   for(var glx=0;glx<CS;glx++)for(var gy=0;gy<maxY;gy++)for(var glz=0;glz<CS;glz++){
     if(getD(glx,gy,glz)!==B_GRILL)continue;
     var gg=new THREE.Group();
@@ -1542,11 +1584,11 @@ function buildMesh(cx,cz){
     gg.rotation.y=yawFromDir(blockDirAt(ox+glx,gy,oz+glz));
     group.add(gg);
   }
-  var tentC=new THREE.MeshBasicMaterial({map:makeTentTopTex()});
-  var tentD=new THREE.MeshBasicMaterial({map:makeTentSideTex()});
-  var tentPole=new THREE.MeshBasicMaterial({color:0x6a4420});
+  var tentC=new THREE.MeshBasicMaterial({map:TEX[B_TENT].top});
+  var tentD=new THREE.MeshBasicMaterial({map:TEX[B_TENT].side});
+  var tentPole=SurfaceNoise.solid(0x6a4420,'bark');
   var tentOpen=new THREE.MeshBasicMaterial({color:0x140e08});
-  var tentRope=new THREE.MeshBasicMaterial({color:0xc4a86a});
+  var tentRope=SurfaceNoise.solid(0xc4a86a,'cloth');
   for(var tlx=0;tlx<CS;tlx++)for(var ty=0;ty<maxY;ty++)for(var tlz=0;tlz<CS;tlz++){
     if(getD(tlx,ty,tlz)!==B_TENT)continue;
     var tg=new THREE.Group();
@@ -1585,10 +1627,10 @@ function buildMesh(cx,cz){
     kg.rotation.y=yawFromDir(blockDirAt(ox+klx,ky,oz+klz));
     group.add(kg);
   }
-    var mushCap=new THREE.MeshBasicMaterial({color:0xc44a28});
-  var mushStem=new THREE.MeshBasicMaterial({color:0xf0e6c8});
-  var mushSpot=new THREE.MeshBasicMaterial({color:0xf7edd8});
-  var mushCapT=new THREE.MeshBasicMaterial({color:0x6b3488});
+    var mushCap=SurfaceNoise.solid(0xc44a28,'item');
+  var mushStem=SurfaceNoise.solid(0xf0e6c8,'item');
+  var mushSpot=SurfaceNoise.solid(0xf7edd8,'item');
+  var mushCapT=SurfaceNoise.solid(0x6b3488,'item');
   function addTinyShroom(g,x,z,sc,toxic){
     var st=new THREE.Mesh(new THREE.BoxGeometry(0.035*sc,0.07*sc,0.035*sc),mushStem);
     st.position.set(x,0.035*sc,z);g.add(st);

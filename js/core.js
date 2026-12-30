@@ -266,14 +266,187 @@ function makeTex(hexColor,seed,br){
   var rgb=hexToRgb(hexColor),r=Math.round(rgb[0]*br),g=Math.round(rgb[1]*br),b=Math.round(rgb[2]*br);
   ctx.fillStyle='rgb('+r+','+g+','+b+')';ctx.fillRect(0,0,16,16);
   for(var py=0;py<16;py++)for(var px=0;px<16;px++){
-    var n=Math.sin((px*17+py*31+seed*97)*0.37)*0.5+0.5,d=n>0.65?18:n<0.35?-18:0;if(!d)continue;
+    var n=ntex(px,py,seed),d=n>0.65?18:n<0.35?-18:0;if(!d)continue;
     ctx.fillStyle='rgb('+Math.max(0,Math.min(255,r+d))+','+Math.max(0,Math.min(255,g+d))+','+Math.max(0,Math.min(255,b+d))+')';ctx.fillRect(px,py,1,1);
   }
   return new THREE.CanvasTexture(cv);
 }
 
-// ── Bruit pseudo-aléatoire déterministe (pour textures) ──
-function ntex(x,y,seed){return(Math.sin((x*127+y*311+seed*97)*0.019)*0.5+0.5);}
+// Bruit de valeur périodique. Les coordonnées sont normalisées sur la tuile.
+// Aucun appel au générateur aléatoire du monde pour les matières.
+function ntex(x,y,seed){
+  let h=Math.imul(x,0x1f1f1f1f)^Math.imul(y,0x6c8e9cf5)^Math.imul(seed,0x9e3779b1);
+  h=Math.imul(h^(h>>>16),0x7feb352d);
+  h=Math.imul(h^(h>>>15),0x846ca68b);
+  return ((h^(h>>>16))>>>0)/4294967296;
+}
+
+var SurfaceNoise=(function(){
+  const swatches=new Map(), terrainMaps=new WeakMap();
+  function field(u,v,nx,ny,seed){
+    const x=(u-Math.floor(u))*nx, y=(v-Math.floor(v))*ny;
+    const i=Math.floor(x), j=Math.floor(y), k=(i+1)%nx, l=(j+1)%ny;
+    const fx=x-i, fy=y-j, a=fx*fx*(3-2*fx), b=fy*fy*(3-2*fy);
+    const top=ntex(i,j,seed)*(1-a)+ntex(k,j,seed)*a;
+    const bot=ntex(i,l,seed)*(1-a)+ntex(k,l,seed)*a;
+    return (top+(bot-top)*b)*2-1;
+  }
+  function fractal(u,v,nx,ny,seed){
+    return .57*field(u,v,nx,ny,seed)+.29*field(u,v,nx*2,ny*2,seed+31)
+          +.14*field(u,v,nx*4,ny*4,seed+71);
+  }
+  // Fréquences horizontale / verticale, contraste, décalage chaud-froid.
+  const style={
+    grass:[4,4,.34,15], leaf:[3,3,.37,12], stone:[3,5,.32,-4],
+    soil:[3,4,.30,6], sand:[2,5,.16,5], snow:[4,3,.10,-7],
+    bark:[7,2,.34,7], plank:[2,7,.27,7], metal:[4,6,.22,-4],
+    wool:[5,5,.23,5], fur:[3,6,.28,5], scales:[5,3,.32,-5],
+    cloth:[4,5,.26,4], skin:[3,3,.14,4], item:[4,4,.17,3]
+  };
+  function tint(d,i,n,profile){
+    const factor=1+profile[2]*n, warm=profile[3]*n;
+    d[i]=d[i]*factor+warm;
+    d[i+1]=d[i+1]*factor;
+    d[i+2]=d[i+2]*factor-warm;
+  }
+  function paint(cv,kind,seed,cell=1){
+    const ctx=cv.getContext('2d'), w=cv.width,h=cv.height;
+    const img=ctx.getImageData(0,0,w,h), d=img.data, profile=style[kind];
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      if(!d[i+3])continue;
+      const px=Math.floor(x/cell),py=Math.floor(y/cell);
+      const n=fractal((px+.5)*cell/w,(py+.5)*cell/h,profile[0],profile[1],seed);
+      tint(d,i,n+.26*(ntex(px,py,seed+97)-.5),profile);
+    }
+    ctx.putImageData(img,0,0);
+    return cv;
+  }
+  // Remplit directement un morceau d'atlas sans lecture du canvas par couleur.
+  function fillTile(img,x0,y0,color,kind,seed){
+    const d=img.data,profile=style[kind];
+    for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+      const i=((y0+y)*img.width+x0+x)*4;
+      d[i]=color>>>16;d[i+1]=(color>>8)&255;d[i+2]=color&255;d[i+3]=255;
+      if(!profile)continue;
+      // Sur les faces verticales du bestiaire, U suit la hauteur du modèle.
+      let n=fractal((x+.5)/16,(y+.5)/16,profile[0],profile[1],seed);
+      if(kind==='scales')n+=((x+((y>>1)&1))%3===0?-.3:.12);
+      if(kind==='wool')n=.55*n+.45*(1-2.7*Math.abs(n));
+      tint(d,i,n+.32*(ntex(x,y,seed+147)-.5),profile);
+    }
+  }
+  function solid(color,kind){
+    const key=kind+':'+color;
+    if(!swatches.has(key)){
+      const cv=cvTex(),ctx=cv.getContext('2d'),img=ctx.createImageData(16,16);
+      fillTile(img,0,0,color,kind,color);
+      ctx.putImageData(img,0,0);
+      swatches.set(key,new THREE.CanvasTexture(cv));
+    }
+    return new THREE.MeshBasicMaterial({map:swatches.get(key)});
+  }
+  function blockStyle(id,face){
+    if(id===B_GRASS&&face==='top')return 'grass';
+    if(id===B_SAND)return 'sand';
+    if(id===B_SNOW)return 'snow';
+    if(id===B_DIRT||id===B_GRASS)return 'soil';
+    if(id===B_WOOD||id===B_STUMP)return face==='side'?'bark':'plank';
+    if(id===B_STONE||id===B_GRAVEL||id===B_COAL||id===B_IRON)return 'stone';
+    if(id===B_LEAF||id===B_BERRY_BUSH||id===B_BERRY_EMPTY||id===B_SAPLING||
+       id===B_NETTLES||id===B_HERB_BLOCK)return 'leaf';
+    if(id===B_TENT||id===B_BED)return 'cloth';
+    if(id===B_GRILL)return 'metal';
+    if(id===B_MUSHROOM_BLOCK||id===B_TORCH)return 'item';
+    return 'plank';
+  }
+  function bakeBlocks(textures){
+    const seen=new Set();
+    textures.forEach((faces,id)=>{
+      if(id===B_WATER)return;
+      for(const face in faces){
+        const tex=faces[face];
+        if(!tex||seen.has(tex))continue;
+        seen.add(tex);
+        const cv=tex._cv;
+        paint(cv,blockStyle(id,face),id*117+53,cv.width===32?2:1);
+      }
+    });
+  }
+  // Huit blocs par période, dont chaque pixel reste à l'échelle voxel.
+  // Les grandes faces fusionnées conservent leurs quatre sommets.
+  const span=8;
+  function terrain(base,id,face){
+    if(terrainMaps.has(base))return terrainMaps.get(base);
+    const cv=document.createElement('canvas'),s=span*16;
+    cv.width=cv.height=s;
+    const ctx=cv.getContext('2d'),src=base._cv,profile=style[blockStyle(id,face)];
+    const scatter=id===B_LEAF||id===B_STONE||id===B_DIRT||id===B_SAND||id===B_SNOW||
+                  id===B_GRAVEL||(id===B_GRASS&&face==='top');
+    ctx.imageSmoothingEnabled=false;
+    for(let j=0;j<span;j++)for(let i=0;i<span;i++){
+      ctx.save();
+      ctx.translate(i*16+8,j*16+8);
+      if(scatter)ctx.rotate(Math.floor(ntex(i,j,id)*4)*Math.PI/2);
+      ctx.drawImage(src,-8,-8,16,16);
+      ctx.restore();
+    }
+    const img=ctx.getImageData(0,0,s,s),d=img.data;
+    const ore=id===B_IRON||id===B_COAL;
+    const bark=(id===B_WOOD||id===B_STUMP)&&face==='side';
+    for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+      const i=4*(x+y*s);
+      if(!d[i+3])continue;
+      const u=x/s,v=y/s;
+      const patches=fractal(u,v,3,3,id+280);
+      const detail=field(u,v,27,24,id+157);
+      if(ore){
+        // Des inclusions irrégulières plutôt que le même filon sur chaque bloc.
+        const vein=fractal(u,v,31,24,id+118);
+        const rock=118+23*detail;
+        if(vein>.16){
+          const iron=id===B_IRON;
+          d[i]=(iron?204:30)+vein*19;
+          d[i+1]=(iron?159:27)+vein*13;
+          d[i+2]=(iron?126:34)+vein*9;
+        }else d[i]=d[i+1]=d[i+2]=rock;
+      }
+      if(bark){
+        const fibre=fractal(u+.012*patches,v,49,6,id+119);
+        d[i]=93+fibre*53;d[i+1]=68+fibre*37;d[i+2]=42+fibre*23;
+      }
+      tint(d,i,patches+.31*detail,profile);
+    }
+    ctx.putImageData(img,0,0);
+    const tex=new THREE.CanvasTexture(cv);
+    terrainMaps.set(base,tex);
+    return tex;
+  }
+  // Origine en coordonnées monde, y compris pour les régions négatives.
+  // On décale par blocs entiers, sans changer l'orientation des dessins.
+  function mapChunk(bucket,base,seed){
+    const id=bucket.id;
+    if(!base||(id>B_IRON&&id!==B_STUMP))return base;
+    const pos=bucket.pos,uv=bucket.uv;
+    const salt=Math.floor(seed*997);
+    const dx=Math.floor(ntex(17,id,salt)*span),dy=Math.floor(ntex(31,id,salt)*span);
+    for(let i=0,j=0;i<pos.length;i+=12,j+=8){
+      const onX=pos[i]===pos[i+3]&&pos[i]===pos[i+6];
+      const side=bucket.face==='side';
+      const axis=side&&onX?2:0,other=side?1:2;
+      // Calculer le sens depuis les diagonales du quad (faces opposées).
+      const uDir=(pos[i+axis+6]-pos[i+axis])*(uv[j+4]-uv[j])<0?-1:1;
+      const vDir=(pos[i+other+6]-pos[i+other])*(uv[j+5]-uv[j+1])<0?-1:1;
+      const u=(uDir*pos[i+axis]-uv[j]+dx)%span;
+      const v=(vDir*pos[i+other]-uv[j+1]+dy)%span;
+      for(let q=j;q<j+8;q+=2){
+        uv[q]=(uv[q]+u)/span;uv[q+1]=(uv[q+1]+v)/span;
+      }
+    }
+    return terrain(base,id,bucket.face);
+  }
+  return {field,fractal,paint,fillTile,solid,bakeBlocks,mapChunk};
+})();
 function px(ctx,x,y,r,g,b){ctx.fillStyle='rgb('+r+','+g+','+b+')';ctx.fillRect(x,y,1,1);}
 function cvTex(){var cv=document.createElement('canvas');cv.width=cv.height=16;return cv;}
 

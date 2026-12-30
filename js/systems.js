@@ -290,7 +290,7 @@ function _fireSlingProjectile(charge,isArrow,isHand){
   // Mesh
   var mesh;
   if(isArrow){
-    mesh=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.04,0.5),new THREE.MeshBasicMaterial({color:0x8B5E1A}));
+    mesh=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.04,0.5),SurfaceNoise.solid(0x8B5E1A,'bark'));
     mesh.rotation.x=Math.atan2(dirY,Math.sqrt(dirX*dirX+dirZ*dirZ));
     mesh.rotation.y=Math.atan2(-dirX,-dirZ);
   } else {
@@ -382,7 +382,7 @@ function slingRelease(){
 
   // Créer le mesh projectile (petite sphère grise)
   var geo=new THREE.BoxGeometry(0.18,0.18,0.18);
-  var mat=new THREE.MeshBasicMaterial({color:0x888888});
+  var mat=SurfaceNoise.solid(0x888888,'stone');
   var mesh=new THREE.Mesh(geo,mat);
   mesh.position.set(
     player.pos.x+dirX*0.8,

@@ -14,6 +14,8 @@ function paintItemToCanvas(cv,id,size){
     src=document.createElement('canvas');src.width=src.height=16;
     var sctx=src.getContext('2d');
     drawSprite16(sctx,id);
+    // L'icône mise en cache sert aussi aux objets posés et tenus en main.
+    SurfaceNoise.paint(src,'item',id*101);
     bakeOutline(sctx);
     _iconCache[id]=src;
   }
