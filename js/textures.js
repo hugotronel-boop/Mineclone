@@ -157,6 +157,7 @@ function makeLeafTex(){
 // Le calcul fractal et le tampon de pixels sont partagés par tous les lacs.
 var _waterShared=null,_waterAnimT=0,_waterFrame=0;
 var _waterField=new Float32Array(64*64),_waterPixels=null;
+var _waterHeight=new Float32Array(64*64);
 function blitMinecraftWater(ctx){
   const d=_waterPixels.data,t=_waterFrame;
   for(let y=0;y<64;y++)for(let x=0;x<64;x++){
@@ -164,7 +165,9 @@ function blitMinecraftWater(ctx){
     const a=_waterField[((x+t)&63)+64*y];
     const b=_waterField[x+64*((y-(t>>1))&63)];
     const wave=a*.55+b*.45, ripple=Math.max(0,1-Math.abs(wave-.18)*12);
-    const glint=ripple*ripple*32;
+    // La pente vient des vagues, indépendamment de la couleur de l'écume.
+    _waterHeight[x+y*64]=wave;
+    const glint=ripple*ripple*16;
     d[i]=30+wave*19+glint;
     d[i+1]=111+base*24+wave*33+glint;
     d[i+2]=193+wave*28+glint;
@@ -180,7 +183,8 @@ function makeWaterTex(){
   for(let y=0;y<64;y++)for(let x=0;x<64;x++)
     _waterField[x+y*64]=SurfaceNoise.fractal(x/64,y/64,5,12,997);
   blitMinecraftWater(ctx);
-  _waterShared=new THREE.CanvasTexture(cv);
+  _waterShared=new THREE.CanvasTexture(cv,'water',_waterPixels.data);
+  _waterShared.heights=_waterHeight;
   return _waterShared;
 }
 function updateWaterAnim(dt){
@@ -191,6 +195,7 @@ function updateWaterAnim(dt){
   _waterAnimT%=tick;
   blitMinecraftWater(_waterShared._cv.getContext('2d'));
   _waterShared._dirty=true;
+  _waterShared._normalDirty=true;
 }
 function makeSnowTex(){
   var img=mcImg(),d=img.data;

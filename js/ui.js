@@ -337,6 +337,17 @@ function fbPlace(px,py,pz,blockId){
   fbFlash(px+0.5,py+0.5,pz+0.5,0xffffff,0.1);
 }
 
+// Un seul couple couleur / normales pour chaque objet tenu ou lâché.
+var itemTextures=new Map();
+function itemSurface(id){
+  if(!itemTextures.has(id)){
+    const cv=document.createElement('canvas');
+    paintItemToCanvas(cv,id,16);
+    itemTextures.set(id,new THREE.CanvasTexture(cv,'item'));
+  }
+  return itemTextures.get(id);
+}
+
 function spawnWorldDrop(id,qty,x,y,z){
   if(!id||!qty)return;
   _fbInit();
@@ -345,9 +356,7 @@ function spawnWorldDrop(id,qty,x,y,z){
     if(old&&old.mesh&&_fbGroup)_fbGroup.remove(old.mesh);
     FB.drops.shift();
   }
-  var ic=document.createElement('canvas');
-  if(typeof paintItemToCanvas==='function')paintItemToCanvas(ic,id,16);
-  var tex=new THREE.CanvasTexture(ic);
+  var tex=itemSurface(id);
   var mat=new THREE.MeshBasicMaterial({map:tex});
   var mesh=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.32,0.32),mat);
   mesh.position.set(x,y,z);
@@ -467,7 +476,7 @@ function _vmTex(base,shade,hi,kind){
   ctx.fillStyle=base;ctx.fillRect(0,0,16,16);
   ctx.fillStyle=shade;ctx.fillRect(0,0,16,4);ctx.fillRect(12,0,4,16);ctx.fillRect(0,12,16,4);
   if(hi){ctx.fillStyle=hi;ctx.fillRect(3,3,6,6);}
-  return new THREE.CanvasTexture(SurfaceNoise.paint(cv,kind,775));
+  return new THREE.CanvasTexture(SurfaceNoise.paint(cv,kind,775),kind);
 }
 function _vmBox(w,h,d,tex){
   var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshBasicMaterial({map:tex,depthTest:false}));
@@ -494,16 +503,7 @@ function vmSetTool(id){
   if(!VM.ready)return;
   if(id===VM.itemId)return;
   VM.itemId=id;
-  var cv=document.createElement('canvas');cv.width=cv.height=16;
-  if(id&&typeof paintItemToCanvas==='function')paintItemToCanvas(cv,id,16);
-  else{
-    var ctx=cv.getContext('2d');
-    ctx.fillStyle='#c4a07a';ctx.fillRect(3,2,10,13);
-    ctx.fillStyle='#e0c4a0';ctx.fillRect(5,3,6,6);
-  }
-  var tex=new THREE.CanvasTexture(cv);
-  VM.parts.tool.material.map=tex;
-  VM.parts.tool.material.map._dirty=true;
+  if(id)VM.parts.tool.material.map=itemSurface(id);
   VM.parts.tool.visible=!!id;
 }
 function vmStartSwing(style){
@@ -729,20 +729,41 @@ function animate(now){
     renderer._fogColor=[0.07,0.32,0.55];
   }
 
+  // Course du soleil. L'intensité suit les transitions déjà calculées.
+  const solarTime=phase==='day'?phaseT:phase==='dusk'?1:0;
+  const angle=Math.PI*(.09+.82*solarTime);
+  sun.position.set(Math.cos(angle),Math.sin(angle),-.42).normalize();
+  renderer.sunDirection.copy(sun.position);
+  renderer.sunStrength=Math.max(0,1+ambientBoost/.94)*(1-.55*_rainIntensity)*(1-.68*_fogIntensity);
+  renderer.normalRange=isMobile?19:36;
+
+  // Une seule source ponctuelle : en main, sinon la plus influente à proximité.
+  // Réutiliser la recherche du jeu, sans deuxième parcours des blocs.
+  renderer.lampStrength=0;
   // Torches (boost amplifié dans le brouillard — flamme qui perce)
   var torchBoost=0,px0=Math.floor(player.pos.x),py0=Math.floor(player.pos.y),pz0=Math.floor(player.pos.z);
   var torchFogMult=1.0+_fogIntensity*0.5; // torches brillent plus dans le brouillard
   for(var tx=-8;tx<=8;tx++)for(var ty=-6;ty<=6;ty++)for(var tz=-8;tz<=8;tz++){
     if(tx*tx+ty*ty+tz*tz>80)continue;
     var lb=getBlock(px0+tx,py0+ty,pz0+tz);
+    if(lb!==B_TORCH&&lb!==B_CAMPFIRE&&lb!==B_GRILL)continue;
     var d6=Math.sqrt(tx*tx+ty*ty+tz*tz);
-    if(lb===B_TORCH){
-      torchBoost=Math.max(torchBoost,0.82*torchFogMult*(1-d6/8));
-    } else if(lb===B_CAMPFIRE||lb===B_GRILL){
-      torchBoost=Math.max(torchBoost,0.55*torchFogMult*(1-d6/8));
+    var power=lb===B_TORCH ? .82 : .55;
+    var score=power*torchFogMult*(1-d6/8);
+    if(score>torchBoost){
+      renderer.lamp.set(px0+tx+.5,py0+ty+(lb===B_GRILL?1.3:.85),pz0+tz+.5);
+      renderer.lampStrength=power*Math.min(1,score*4);
+      torchBoost=score;
     }
   }
-  var heldSlot=INV[selectedSlot];if(heldSlot&&heldSlot.id===ITEM_TORCH&&heldSlot.qty>0){torchBoost=Math.max(torchBoost,0.9*torchFogMult);_heldTorchTimer+=dt;if(_heldTorchTimer>=60){_heldTorchTimer=0;heldSlot.qty--;if(heldSlot.qty<=0){heldSlot.id=0;heldSlot.qty=0;}syncHotbar();if(!heldSlot.qty)showPopup('🔥 Torche consumée!',player.pos.clone().add(new THREE.Vector3(0,1.5,0)));}}else _heldTorchTimer=0;
+  var heldSlot=INV[selectedSlot];
+  if(heldSlot&&heldSlot.id===ITEM_TORCH&&heldSlot.qty>0){
+    // Légèrement décalée vers la main droite pour faire ressortir les aspérités.
+    const yaw=player.yaw,eye=camera.position;
+    renderer.lamp.set(eye.x+.34*Math.cos(yaw)-.24*Math.sin(yaw),eye.y-.23,
+                      eye.z-.34*Math.sin(yaw)-.24*Math.cos(yaw));
+    renderer.lampStrength=1;
+    torchBoost=Math.max(torchBoost,0.9*torchFogMult);_heldTorchTimer+=dt;if(_heldTorchTimer>=60){_heldTorchTimer=0;heldSlot.qty--;if(heldSlot.qty<=0){heldSlot.id=0;heldSlot.qty=0;}syncHotbar();if(!heldSlot.qty)showPopup('🔥 Torche consumée!',player.pos.clone().add(new THREE.Vector3(0,1.5,0)));}}else _heldTorchTimer=0;
   var nightDark=(phase==='night')||(phase==='dusk'&&sm>0.45);
   if(nightDark){
     if(torchBoost<0.15){
@@ -753,7 +774,9 @@ function animate(now){
       renderer._fogColor=[0.18,0.10,0.03];
     }
   }
-  renderer._ambient=Math.min(ambientBoost+torchBoost, nightDark?0.10:0.35);
+  // Réduire la part uniforme, le fragment shader gère la distance et l'angle.
+  const fill=renderer.normalMapping ? .36 : 1;
+  renderer._ambient=Math.min(ambientBoost+torchBoost*fill,nightDark ? .10 : .35);
   var nd=document.getElementById('night-dark');
   if(nd){
     if(nightDark||phase==='dusk'||phase==='dawn'){

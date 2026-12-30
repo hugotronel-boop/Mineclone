@@ -466,13 +466,14 @@ function makeCreatureModel(type){
   }
   for(const p of parts){
     const g=p.geometry=new THREE.BufferGeometry();
+    g.shared=true;
     g.setAttribute('position',new THREE.Float32BufferAttribute(p.pos,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(p.uv,2));
     g.setAttribute('brightness',new THREE.Float32BufferAttribute(p.br,1));
     delete p.pos;delete p.uv;delete p.br;
   }
   ctx.putImageData(pixels,0,0);
-  return {parts,top,texture:new THREE.CanvasTexture(atlas)};
+  return {parts,top,texture:new THREE.CanvasTexture(atlas,'creature',pixels.data)};
 }
 
 function buildAnimalMesh(type){

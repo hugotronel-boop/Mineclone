@@ -342,7 +342,7 @@ var SurfaceNoise=(function(){
       const cv=cvTex(),ctx=cv.getContext('2d'),img=ctx.createImageData(16,16);
       fillTile(img,0,0,color,kind,color);
       ctx.putImageData(img,0,0);
-      swatches.set(key,new THREE.CanvasTexture(cv));
+      swatches.set(key,new THREE.CanvasTexture(cv,kind,img.data));
     }
     return new THREE.MeshBasicMaterial({map:swatches.get(key)});
   }
@@ -369,7 +369,8 @@ var SurfaceNoise=(function(){
         if(!tex||seen.has(tex))continue;
         seen.add(tex);
         const cv=tex._cv;
-        paint(cv,blockStyle(id,face),id*117+53,cv.width===32?2:1);
+        tex.surface=blockStyle(id,face);
+        paint(cv,tex.surface,id*117+53,cv.width===32?2:1);
       }
     });
   }
@@ -418,7 +419,7 @@ var SurfaceNoise=(function(){
       tint(d,i,patches+.31*detail,profile);
     }
     ctx.putImageData(img,0,0);
-    const tex=new THREE.CanvasTexture(cv);
+    const tex=new THREE.CanvasTexture(cv,blockStyle(id,face),img.data);
     terrainMaps.set(base,tex);
     return tex;
   }
