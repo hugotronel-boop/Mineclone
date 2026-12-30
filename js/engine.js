@@ -463,7 +463,17 @@ var THREE = (function () {
   Scene.prototype={
     add:function(o){this._objects.push(o);},
     remove:function(o){var i=this._objects.indexOf(o);if(i>=0)this._objects.splice(i,1);},
-    _drawAll:function(gl,cam,loc){for(var i=0;i<this._objects.length;i++)this._objects[i]._draw(gl,cam,loc);}
+    // Deux passes : opaques d'abord, transparents ensuite. L'eau ne
+    // écrit pas de profondeur ; dessinée avant le terrain d'un chunk
+    // chargé après elle, elle se faisait écraser par plaques entières
+    // (trous rectangulaires dans les étangs, alignés sur les chunks).
+    _drawAll:function(gl,cam,loc){
+      for(var pass=0;pass<2;pass++){
+        loc.pass=pass;
+        for(var i=0;i<this._objects.length;i++)this._objects[i]._draw(gl,cam,loc);
+      }
+      delete loc.pass;
+    }
   };
 
   // Profondeur du grain et intensité des reflets, par matériau.
@@ -636,6 +646,10 @@ var THREE = (function () {
     },
     _drawSelf:function(gl,cam,loc,parent){
       if(!this.visible)return;var mat=this.material;if(!mat)return;
+      // Passe opaque (0) puis passe transparente (1), voir Scene._drawAll.
+      // Les enfants restent parcourus : leur matrice dépend de celle-ci.
+      if(loc.pass!==undefined&&!!mat.transparent!==(loc.pass===1))
+        return modelMatrix(this,parent);
       // Exclure l'eau, le ciel, les jauges, les effets et les mains de la caméra.
       if(loc.casting&&(!mat.depthTest||!mat.map||!mat.map.surface||mat.map.surface==='water'))
         return modelMatrix(this,parent);
