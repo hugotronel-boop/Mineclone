@@ -693,6 +693,7 @@ function animate(now){
   else if(phase==='dusk'){skyRGB=sm<0.5?lC(SD,SDK,sm*2):lC(SDK,SN,(sm-0.5)*2);ambientBoost=lF(0,-0.94,sm);}
   else if(phase==='night'){skyRGB=SN;ambientBoost=-0.94;}
   else{skyRGB=sm<0.5?lC(SN,SDW,sm*2):lC(SDW,SD,(sm-0.5)*2);ambientBoost=lF(-0.94,0,sm);}
+  const daylight=Math.max(0,1+ambientBoost/.94);
   var underwater=isInWater(player.pos.x,player.pos.y,player.pos.z);
   updateCloudLayer(dt,underwater);
   if(underwater){skyRGB=[0.04,0.25,0.50];ambientBoost=-0.45;}
@@ -734,7 +735,7 @@ function animate(now){
   const angle=Math.PI*(.09+.82*solarTime);
   sun.position.set(Math.cos(angle),Math.sin(angle),-.42).normalize();
   renderer.sunDirection.copy(sun.position);
-  renderer.sunStrength=Math.max(0,1+ambientBoost/.94)*(1-.55*_rainIntensity)*(1-.68*_fogIntensity);
+  renderer.sunStrength=Math.min(daylight,Math.max(0,1+ambientBoost/.94))*(1-.55*_rainIntensity)*(1-.68*_fogIntensity);
   renderer.normalRange=isMobile?19:36;
 
   // Une seule source ponctuelle : en main, sinon la plus influente à proximité.
@@ -796,7 +797,7 @@ function animate(now){
   document.getElementById('mode-hud').textContent=false?'✈️ Créatif':'⚔️ Survie';
   if(!invOpen){var _look=raycast();if(typeof refreshPlaceBtn==='function')refreshPlaceBtn(_look);}
   
-renderer.render(scene,camera);
+  renderer.render(scene,camera,now);
 
   // Loot float btn
   // ── Bouton cuire (feu proche + viande crue en main) ───────

@@ -82,11 +82,141 @@ var THREE = (function () {
   var NearestFilter=9728,DoubleSide=2,FrontSide=0;
 
   // On transmet les deux axes de la texture, sans extension WebGL ni dérivées.
+  // La profondeur est encodée sur deux canaux RGBA8 pour WebGL 1.
+  // Les trous du feuillage sont découpés comme dans le rendu principal.
+  const casterVS=`
+    attribute vec3 aPos;
+    attribute vec2 aUV;
+    uniform mat4 uLightVP, uModel;
+    varying mediump vec2 vUV;
+    varying highp float vDepth;
+    void main(){
+      gl_Position=uLightVP*(uModel*vec4(aPos,1.));
+      // gl_FragCoord.z peut être arrondi en mediump sur mobile.
+      vDepth=gl_Position.z*.5+.5;
+      vUV=aUV;
+    }`;
+  const casterFS=`
+    precision highp float;
+    uniform sampler2D uTex;
+    varying mediump vec2 vUV;
+    varying highp float vDepth;
+    void main(){
+      if(texture2D(uTex,vUV).a<.05)discard;
+      float z=vDepth*255.;
+      gl_FragColor=vec4(floor(z)/255.,fract(z),0.,1.);
+    }`;
+
+  function makeSunMap(renderer,mobile){
+    const gl=renderer.gl,size=mobile?512:1024;
+    if(gl.getParameter(gl.MAX_TEXTURE_SIZE)<size||gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)<size)return null;
+    const frame=gl.createFramebuffer(),depth=gl.createRenderbuffer(),tex=gl.createTexture();
+    if(frame&&depth&&tex){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
+      gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,size,size);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+      gl.bindTexture(gl.TEXTURE_2D,tex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+      const ready=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+      const program=ready&&renderer._makeProgram(casterVS,casterFS);
+      if(program){
+        gl.uniform1i(gl.getUniformLocation(program,'uTex'),0);
+        const loc={casting:true,model:gl.getUniformLocation(program,'uModel'),
+          vp:gl.getUniformLocation(program,'uLightVP'),pos:gl.getAttribLocation(program,'aPos'),
+          uv:gl.getAttribLocation(program,'aUV')};
+        return {frame,depth,tex,program,loc,size,radius:mobile?15:27,interval:mobile?48:31,
+          vp:new Float32Array(16),last:-Infinity};
+      }
+    }
+    gl.deleteFramebuffer(frame);gl.deleteRenderbuffer(depth);gl.deleteTexture(tex);
+    return null;
+  }
+
+  // Projection orthographique centrée sur la caméra. Stabiliser les deux axes
+  // au pas d'un texel évite que l'ombre glisse quand le joueur marche.
+  const sunDepthRatio=2.5;
+  function sunProjection(map,eye,sun){
+    const m=map.vp,r=map.radius,d=r*sunDepthRatio;
+    const len=Math.hypot(sun.x,sun.z);
+    const ax=len?sun.z/len:1,az=len?-sun.x/len:0;
+    m[0]=ax/r;m[4]=0;m[8]=az/r;
+    m[1]=sun.y*az/r;m[5]=(sun.z*ax-sun.x*az)/r;m[9]=-sun.y*ax/r;
+    m[2]=-sun.x/d;m[6]=-sun.y/d;m[10]=-sun.z/d;
+    const step=2/map.size;
+    for(let i=0;i<3;i++){
+      const offset=-(m[i]*eye.x+m[i+4]*eye.y+m[i+8]*eye.z);
+      m[i+12]=i===2?offset:Math.round(offset/step)*step;
+    }
+    m[15]=1;
+  }
+
+  // Écarter les régions et les créatures en dehors du volume éclairé.
+  function inSunMap(obj,m){
+    const data=obj.userData;
+    if(!data)return false;
+    const size=data.chunkSize;
+    if(!size&&!data.hbMesh)return true;
+    const half=size?size*.5:3;
+    const x=size?data.cx*size+half:obj.position.x;
+    const z=size?data.cz*size+half:obj.position.z;
+    const y=size?data.maxY*.5:obj.position.y;
+    const h=size?y+2:3;
+    for(let i=0;i<3;i++){
+      const center=m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12];
+      const extent=(Math.abs(m[i])+Math.abs(m[i+8]))*half+Math.abs(m[i+4])*h;
+      if(Math.abs(center)>1+extent)return false;
+    }
+    return true;
+  }
+
+  function renderSunMap(renderer,scene,cam,now){
+    const gl=renderer.gl,map=renderer.sunMap,loc=map.loc;
+    if(renderer.sunStrength<=.01||renderer.sunDirection.y<=0){
+      map.last=-Infinity;return false;
+    }
+    if(now-map.last<map.interval)return true;
+    map.last=now;
+    sunProjection(map,cam.position,renderer.sunDirection);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,map.frame);
+    gl.viewport(0,0,map.size,map.size);
+    const main=renderer._loc;
+    gl.disableVertexAttribArray(main.br);gl.disableVertexAttribArray(main.ao);
+    gl.disableVertexAttribArray(main.t);gl.disableVertexAttribArray(main.b);
+    gl.useProgram(map.program);
+    gl.disable(gl.BLEND);gl.disable(gl.DITHER);gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);gl.clearColor(1,1,1,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(loc.vp,false,map.vp);
+    gl.enableVertexAttribArray(loc.pos);gl.enableVertexAttribArray(loc.uv);
+    loc.lastMap=null;
+    for(const obj of scene._objects){
+      if(obj.visible&&inSunMap(obj,map.vp))obj._draw(gl,cam,loc);
+    }
+    gl.disableVertexAttribArray(loc.pos);gl.disableVertexAttribArray(loc.uv);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,renderer.canvas.width,renderer.canvas.height);
+    gl.enable(gl.DITHER);gl.enable(gl.BLEND);
+    return true;
+  }
+
   const surfaceVS=`
     attribute vec3 aPos;
     attribute vec2 aUV;
     attribute float aBr, aAO;
     uniform mat4 uVP, uModel;
+    #ifdef SUN_MAP
+    uniform highp mat4 uLightVP;
+    varying highp vec3 vShadow;
+    #endif
     uniform float uFogNear, uFogFar;
     varying mediump vec2 vUV;
     varying mediump float vFog, vBr, vAO;
@@ -98,6 +228,9 @@ var THREE = (function () {
     void main(){
       vec4 world=uModel*vec4(aPos,1.);
       gl_Position=uVP*world;
+      #ifdef SUN_MAP
+      vShadow=(uLightVP*world).xyz*.5+.5;
+      #endif
       vFog=clamp((gl_Position.w-uFogNear)/(uFogFar-uFogNear),0.,1.);
       vUV=aUV;
       vBr=aBr;
@@ -122,6 +255,42 @@ var THREE = (function () {
     uniform vec4 uSun, uLamp;
     varying vec3 vEye, vT, vB;
 
+    #ifdef SUN_MAP
+    varying highp vec3 vShadow;
+    uniform highp mat4 uLightVP;
+    uniform highp sampler2D uDepth;
+    uniform highp vec3 uMapInfo; // résolution, rayon, activation
+
+    // PCF à neuf comparaisons. Une pondération quadratique continue adoucit
+    // le bord des silhouettes, même quand le soleil se déplace lentement.
+    highp vec3 weights(highp float f){
+      return vec3(.5*(.5-f)*(.5-f),.75-f*f,.5*(.5+f)*(.5+f));
+    }
+    float shadowAt(vec3 normal,float dist,float incidence){
+      highp float size=uMapInfo.x;
+      float fade=1.-smoothstep(.68*uMapInfo.y,.96*uMapInfo.y,dist);
+      if(uMapInfo.z<.5||fade<=0.||incidence<=.0||vShadow.z<=0.||vShadow.z>=1.)return 0.;
+      highp vec2 pos=vShadow.xy*size;
+      highp vec2 center=floor(pos)+.5;
+      highp vec2 f=pos-center;
+      highp vec3 wx=weights(f.x),wy=weights(f.y);
+      // Corriger la profondeur de chaque texel selon la pente du plan récepteur.
+      // Utiliser la normale géométrique plutôt que le grain du normal mapping.
+      highp vec3 plane=mat3(uLightVP)*normal;
+      highp vec2 slope=-plane.xy/(${sunDepthRatio*sunDepthRatio}*min(plane.z,-.0001));
+      highp float bias=.0028/uMapInfo.y;
+      highp float occ=0.;
+      for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+        highp vec2 delta=vec2(float(i)-1.,float(j)-1.);
+        highp vec2 rg=texture2D(uDepth,(center+delta)/size).rg;
+        highp float z=rg.r+rg.g/255.;
+        highp float receiver=vShadow.z+dot(delta-f,slope)/size;
+        occ+=wx[i]*wy[j]*step(z+bias,receiver);
+      }
+      return occ*fade*smoothstep(.0,.22,incidence);
+    }
+    #endif
+
     vec3 illuminate(vec3 color, float br){
       vec3 base=normalize(cross(vT,vB));
       // Des faces ont des UV inversés, et les feuilles sont recto verso.
@@ -140,11 +309,16 @@ var THREE = (function () {
       float faceLight=max(0.,dot(base,uSun.xyz));
       // Conserver l'ombrage des faces et les contrastes du cycle jour/nuit.
       float sun=br*(1.+uSun.w*(.22*(faceLight-.55)+.84*(direct-faceLight)));
-      vec3 result=color*max(0.,sun);
+      float shade=0.;
+      #ifdef SUN_MAP
+      shade=shadowAt(base,dist,faceLight);
+      #endif
+      // Garder une lumière diffuse dans les ombres et éclairer ensuite à la torche.
+      vec3 result=color*max(0.,sun)*(1.-vec3(.48,.44,.38)*shade*uSun.w);
       vec3 view=vEye/max(.001,dist);
       if(gloss>0. && direct>0.){
         float s=max(0.,dot(reflect(-uSun.xyz,N),view));
-        result+=vec3(.85,.93,1.)*gloss*uSun.w*pow(s,20.)*direct;
+        result+=vec3(.85,.93,1.)*gloss*uSun.w*(1.-shade)*pow(s,20.)*direct;
       }
       if(uLamp.w>0. && dist<18.){
         vec3 toLamp=uLamp.xyz+vEye;
@@ -183,7 +357,14 @@ var THREE = (function () {
     const gl=this.gl=this.canvas.getContext('webgl',{antialias:false,powerPreference:'high-performance'})||this.canvas.getContext('experimental-webgl');
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     const flag='#define RELIEF\n';
-    this._prog=this._makeProgram(flag+surfaceVS,flag+surfaceFS);
+    const flags=flag+'#define SUN_MAP\n';
+    this._prog=this._makeProgram(flags+surfaceVS,flags+surfaceFS);
+    this.sunMap=this._prog&&makeSunMap(this,opts.mobile);
+    if(!this.sunMap){
+      if(this._prog)gl.deleteProgram(this._prog);
+      this._prog=this._makeProgram(flag+surfaceVS,flag+surfaceFS);
+    }
+    if(this._prog)gl.useProgram(this._prog);
     this.normalMapping=!!this._prog;
     if(!this._prog)this._prog=this._makeProgram(surfaceVS,surfaceFS);
     if(!this._prog)throw new Error('Échec de compilation du moteur WebGL');
@@ -194,6 +375,11 @@ var THREE = (function () {
       pos:attribute('aPos'),uv:attribute('aUV'),br:attribute('aBr'),ao:attribute('aAO'),t:attribute('aT'),b:attribute('aB'),
       sun:uniform('uSun'),lamp:uniform('uLamp'),camera:uniform('uCamera'),range:uniform('uRange'),mapped:uniform('uMapped')
     };
+    if(this.sunMap){
+      loc.lightVP=uniform('uLightVP');loc.mapInfo=uniform('uMapInfo');
+      gl.uniform1i(uniform('uDepth'),2);
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.sunMap.tex);
+    }
     this.sunDirection=new Vector3(.65,.68,-.35).normalize();
     this.sunStrength=1;
     this.lamp=new Vector3();
@@ -232,9 +418,15 @@ var THREE = (function () {
       }
       gl.useProgram(p);return p;
     },
-    render:function(scene,cam){
+    render:function(scene,cam,now){
       const gl=this.gl,loc=this._loc,sc=this._skyColor;
+      const map=this.sunMap;
+      const active=map&&renderSunMap(this,scene,cam,now===undefined?Date.now():now);
       gl.depthMask(true);gl.clearColor(sc.r,sc.g,sc.b,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this._prog);
+      if(map){
+        gl.uniformMatrix4fv(loc.lightVP,false,map.vp);
+        gl.uniform3f(loc.mapInfo,map.size,map.radius,active?1:0);
+      }
       gl.uniform1f(loc.fogNear,this._fogNear);gl.uniform1f(loc.fogFar,this._fogFar);
       gl.uniform3f(loc.fogColor,this._fogColor[0],this._fogColor[1],this._fogColor[2]);
       gl.uniform1f(loc.ambient,this._ambient||0);
@@ -402,6 +594,13 @@ var THREE = (function () {
     return m;
   }
 
+  function drawGeometry(gl,bufs){
+    if(bufs.ibo){
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);
+      gl.drawElements(gl.TRIANGLES,bufs.icount,gl.UNSIGNED_SHORT,0);
+    }else gl.drawArrays(gl.TRIANGLES,0,bufs.count);
+  }
+
   function Mesh(geo,mat){
     this.geometry=geo;this.material=mat;this.position=new Vector3();this.rotation={x:0,y:0,z:0};
     this.visible=true;this.userData={};this._glBufs=null;this._dirty=true;this.children=[];this.isMesh=true;
@@ -437,10 +636,25 @@ var THREE = (function () {
     },
     _drawSelf:function(gl,cam,loc,parent){
       if(!this.visible)return;var mat=this.material;if(!mat)return;
+      // Exclure l'eau, le ciel, les jauges, les effets et les mains de la caméra.
+      if(loc.casting&&(!mat.depthTest||!mat.map||!mat.map.surface||mat.map.surface==='water'))
+        return modelMatrix(this,parent);
       if(this._dirty||!this._glBufs)this._buildBuffers(gl);
       var bufs=this._glBufs;if(!bufs||!bufs.count)return;
       const model=modelMatrix(this,parent);
       gl.uniformMatrix4fv(loc.model,false,model);
+      if(loc.casting){
+        if(loc.lastMap!==mat.map){
+          mat.map._upload(gl);
+          gl.bindTexture(gl.TEXTURE_2D,mat.map._glTex);
+          loc.lastMap=mat.map;
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER,bufs.vbo);
+        gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,32,0);
+        gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,32,12);
+        drawGeometry(gl,bufs);
+        return model;
+      }
       if(loc.relief){
         const mapped=mat.map&&mat.map.surface;
         gl.uniform1f(loc.mapped,mapped?1:0);
@@ -463,8 +677,7 @@ var THREE = (function () {
         gl.enableVertexAttribArray(loc.t);gl.vertexAttribPointer(loc.t,3,gl.BYTE,true,stride,24);
         gl.enableVertexAttribArray(loc.b);gl.vertexAttribPointer(loc.b,3,gl.BYTE,true,stride,28);
       }
-      if(bufs.ibo){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);gl.drawElements(gl.TRIANGLES,bufs.icount,gl.UNSIGNED_SHORT,0);}
-      else{gl.drawArrays(gl.TRIANGLES,0,bufs.count);}
+      drawGeometry(gl,bufs);
       gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);return model;
     },
     _draw:function(gl,cam,loc,parent){

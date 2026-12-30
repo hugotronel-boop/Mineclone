@@ -1,5 +1,5 @@
 var scene=new THREE.Scene();
-var renderer=new THREE.WebGLRenderer({canvas:document.getElementById('canvas'),antialias:false,powerPreference:'high-performance'});
+var renderer=new THREE.WebGLRenderer({canvas:document.getElementById('canvas'),mobile:isMobile,antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, isMobile?1.25:2));
 renderer.setSize(window.innerWidth,window.innerHeight);
 var camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,400);
@@ -1353,7 +1353,7 @@ function buildMesh(cx,cz,refreshOnly){
       wC+=4;
     }
   }
-  var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
+  var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.chunkSize=CS;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
