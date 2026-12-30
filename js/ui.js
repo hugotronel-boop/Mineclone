@@ -342,7 +342,7 @@ var itemTextures=new Map();
 function itemSurface(id){
   if(!itemTextures.has(id)){
     const cv=document.createElement('canvas');
-    paintItemToCanvas(cv,id,16);
+    paintItemToCanvas(cv,id,32);
     itemTextures.set(id,new THREE.CanvasTexture(cv,'item'));
   }
   return itemTextures.get(id);
