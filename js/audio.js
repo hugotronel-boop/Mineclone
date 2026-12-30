@@ -1,6 +1,6 @@
 var lastTime=0,fpsBuf=[],lastFPSt=0;
 // ════════════════════════════════════════════════════════
-//  SYSTÈME AUDIO — Web Audio API (zéro fichier externe)
+//  SYSTÈME AUDIO — Web Audio API (SFX/ambiances) + musiques MP3 (audio/)
 // ════════════════════════════════════════════════════════
 // (declared above)
 
@@ -205,83 +205,142 @@ function updateFireSound(nearFire){
 }
 
 // ════════════════════════════════════════════════════════
-//  MUSIQUE PROCÉDURALE — Ambiance adaptative
+//  MUSIQUES D'AMBIANCE — pistes MP3 (dossier audio/)
+//  calme = jour, nuit = nuit/crépuscule/grotte,
+//  camp = village cannibale ou camp de grotte proche.
+//  Priorité : camp > nuit > calme. Deux pistes par ambiance,
+//  jouées en alternance, fondu enchaîné à chaque bascule.
 // ════════════════════════════════════════════════════════
-// (declared above)
-
-// Gammes selon l'ambiance
-var SCALES={
-  day:    [262,294,330,349,392,440,494,523],   // Do majeur (jour calme)
-  dusk:   [220,247,262,294,330,349,370,440],   // mineur mélodique (crépuscule)
-  night:  [196,220,233,262,294,311,330,392],   // mineur harmonique (nuit tendue)
-  cave:   [174,196,208,233,261,277,311,349],   // phrygien (grotte oppressante)
-  danger: [185,208,220,247,277,294,311,370]    // locrien (danger)
+var MUSIC_TRACKS={
+  calme:['audio/calme1.mp3','audio/calme2.mp3'],
+  nuit:['audio/nuit1.mp3','audio/nuit2.mp3'],
+  camp:['audio/camp1.mp3','audio/camp2.mp3']
 };
+var MUSIC_FADE_S=3;          // durée du fondu enchaîné (secondes)
+var MUSIC_BASE_VOL=0.45;     // niveau musique (× réglage volume du jeu)
+var MUSIC_CAMP_IN=28;        // entrée ambiance camp : < 28 blocs
+var MUSIC_CAMP_OUT=38;       // sortie ambiance camp : > 38 blocs (hystérésis)
+var _musicEls=[null,null];   // deux lecteurs pour le fondu enchaîné
+var _musicCur=0;             // lecteur actif (0 ou 1)
+var _musicAmbiance=null;     // ambiance en cours : 'calme' | 'nuit' | 'camp'
+var _musicTrackIdx={calme:0,nuit:0,camp:0}; // alternance mémorisée par ambiance
+var _musicInCamp=false;
+var _musicFade=null;         // {elIn, elOut, start, dur}
+var _musicWanted=false;      // musique souhaitée (partie en cours, onglet visible)
 
-function _musicNote(freq,dur,vol,delay){
-  if(!_ac)return;
-  setTimeout(function(){
-    if(!_ac)return;
-    var g=_ac.createGain();
-    g.gain.setValueAtTime(0,_ac.currentTime);
-    g.gain.linearRampToValueAtTime(vol||0.04,_ac.currentTime+0.15);
-    g.gain.setValueAtTime(vol||0.04,_ac.currentTime+dur-0.1);
-    g.gain.linearRampToValueAtTime(0,_ac.currentTime+dur);
-    g.connect(_musicGain);
-    var o=_ac.createOscillator();
-    o.type='sine';o.frequency.value=freq;
-    // Légère réverb : second oscillateur décalé
-    var o2=_ac.createOscillator();o2.type='sine';o2.frequency.value=freq*1.005;
-    var g2=_ac.createGain();g2.gain.value=0.3;o2.connect(g2);g2.connect(g);
-    o.connect(g);o.start();o.stop(_ac.currentTime+dur);
-    o2.start();o2.stop(_ac.currentTime+dur);
-    _musicNodes.push(o);_musicNodes.push(o2);
-  },delay||0);
+function _musicTargetVol(){
+  var v=(typeof SETTINGS!=='undefined'&&SETTINGS.volume!=null)?SETTINGS.volume:80;
+  return MUSIC_BASE_VOL*Math.max(0,Math.min(100,v))/100;
 }
-
-function playMusicPhrase(scaleName){
-  var sc=SCALES[scaleName]||SCALES.day;
-  var numNotes=3+Math.floor(Math.random()*4);
-  var t=0;
-  for(var i=0;i<numNotes;i++){
-    var note=sc[Math.floor(Math.random()*sc.length)];
-    // Octave basse pour la nuit/grotte
-    if(scaleName==='night'||scaleName==='cave')note=note/2;
-    var dur=0.4+Math.random()*1.2;
-    var vol=0.025+Math.random()*0.025;
-    _musicNote(note,dur,vol,t*1000);
-    t+=dur*0.7+Math.random()*0.5;
+function _musicEl(i){
+  if(!_musicEls[i]){
+    var a=new Audio();
+    a.preload='auto'; // src posé seulement au moment de jouer : chargement paresseux
+    a.volume=0;
+    (function(idx){a.addEventListener('ended',function(){_musicOnEnded(idx);});})(i);
+    _musicEls[i]=a;
   }
-  return t*1000+1000; // durée totale en ms
+  return _musicEls[i];
 }
-
-function getTargetMusicScale(){
-  // Ennemi proche ? → danger
-  for(var i=0;i<animals.length;i++){
-    if(!MOB_DEF[animals[i].type]||!MOB_DEF[animals[i].type].hostile)continue;
-    var dd=Math.sqrt(Math.pow(animals[i].pos.x-player.pos.x,2)+Math.pow(animals[i].pos.z-player.pos.z,2));
-    if(dd<25)return'danger';
+function _musicNearestCampDist(){
+  if(typeof player==='undefined'||!player.pos)return 1e9;
+  var best=1e18,px=player.pos.x,py=player.pos.y,pz=player.pos.z;
+  // Villages cannibales (surface)
+  if(typeof genChunk!=='undefined'&&genChunk._villages){
+    for(var i=0;i<genChunk._villages.length;i++){
+      var v=genChunk._villages[i];
+      var dx=px-v.x,dy=py-(v.h!=null?v.h:py),dz=pz-v.z;
+      var d=dx*dx+dy*dy+dz*dz;if(d<best)best=d;
+    }
   }
-  // Dans une grotte ?
-  var h=getH(Math.floor(player.pos.x),Math.floor(player.pos.z));
-  if(player.pos.y<h-8)return'cave';
-  // Sinon selon phase
-  return phase==='night'?'night':(phase==='dusk'||phase==='dawn')?'dusk':'day';
+  // Camps de la grotte (souterrain, y = CAVE_NET.Y)
+  if(typeof CAVE_NET!=='undefined'&&CAVE_NET.camps){
+    for(var j=0;j<CAVE_NET.camps.length;j++){
+      var c=CAVE_NET.camps[j];
+      var cx=px-c.x,cy=py-(CAVE_NET.Y+1),cz=pz-c.z;
+      var cd=cx*cx+cy*cy+cz*cz;if(cd<best)best=cd;
+    }
+  }
+  return Math.sqrt(best);
 }
-
-function updateMusic(dt){
-  if(!_ac)return;
-  _musicTimer-=dt;
-  if(_musicTimer>0)return;
-  // Nettoyer anciens nœuds
-  _musicNodes=_musicNodes.filter(function(n){try{n.stop(0);return false;}catch(e){return false;}});
-  _musicNodes=[];
-  var scale=getTargetMusicScale();
-  var dur=playMusicPhrase(scale);
-  // Silence entre les phrases (musique sparse comme The Forest)
-  var silence=(scale==='day')?(8+Math.random()*12):(scale==='night')?(4+Math.random()*8):(3+Math.random()*5);
-  _musicTimer=dur/1000+silence;
+function _musicAmbianceTarget(){
+  var d=_musicNearestCampDist();
+  if(_musicInCamp){if(d>MUSIC_CAMP_OUT)_musicInCamp=false;}
+  else if(d<MUSIC_CAMP_IN)_musicInCamp=true;
+  if(_musicInCamp)return'camp';
+  if(typeof playerInCave==='function'&&playerInCave())return'nuit';
+  if(phase==='night'||phase==='dusk')return'nuit'; // crépuscule → nuit, aube → calme
+  return'calme';
 }
+function _musicPlay(amb){
+  var src=MUSIC_TRACKS[amb][_musicTrackIdx[amb]%2];
+  var next=1-_musicCur;
+  var elIn=_musicEl(next);
+  var elOut=_musicEls[_musicCur];
+  elIn.src=src;
+  elIn.volume=0;
+  var p=elIn.play();
+  if(p&&p.catch)p.catch(function(){});
+  _musicFade={elIn:elIn,elOut:(elOut&&elOut!==elIn&&!elOut.paused)?elOut:null,
+              start:(typeof performance!=='undefined'?performance.now():Date.now()),
+              dur:MUSIC_FADE_S*1000};
+  _musicCur=next;
+  _musicAmbiance=amb;
+}
+function _musicOnEnded(i){
+  if(i!==_musicCur||!_musicAmbiance)return;
+  _musicTrackIdx[_musicAmbiance]=(_musicTrackIdx[_musicAmbiance]+1)%2;
+  if(_musicWanted)_musicPlay(_musicAmbiance);
+}
+function _musicTick(){
+  var wanted=(typeof gameStarted!=='undefined'&&gameStarted)
+             &&(typeof _audioInitialized!=='undefined'&&_audioInitialized)
+             &&!document.hidden;
+  _musicWanted=wanted;
+  if(!wanted){
+    // Menu, mort ou onglet caché : pause (reprise propre au retour en partie)
+    for(var i=0;i<2;i++)if(_musicEls[i]&&!_musicEls[i].paused)_musicEls[i].pause();
+    _musicFade=null;
+    return;
+  }
+  var amb=_musicAmbianceTarget();
+  var cur=_musicEls[_musicCur];
+  if(amb!==_musicAmbiance||!cur||!cur.src||(cur.paused&&!_musicFade)){
+    var wantSrc=MUSIC_TRACKS[amb][_musicTrackIdx[amb]%2];
+    if(amb===_musicAmbiance&&cur&&cur.src&&cur.src.indexOf(wantSrc)>=0&&!cur.ended){
+      // Reprise après pause (menu/onglet) : même piste, même position
+      cur.volume=_musicTargetVol();
+      var p=cur.play();if(p&&p.catch)p.catch(function(){});
+    }else{
+      _musicPlay(amb);
+    }
+  }else if(cur&&cur.duration&&isFinite(cur.duration)
+           &&cur.duration-cur.currentTime<MUSIC_FADE_S&&!_musicFade){
+    // Fin de piste proche : enchaîner sur l'autre piste en fondu
+    _musicTrackIdx[amb]=(_musicTrackIdx[amb]+1)%2;
+    _musicPlay(amb);
+  }
+  // Progression du fondu / suivi du réglage de volume
+  var now=(typeof performance!=='undefined'?performance.now():Date.now());
+  if(_musicFade){
+    var k=Math.min(1,(now-_musicFade.start)/_musicFade.dur);
+    var tv=_musicTargetVol();
+    _musicFade.elIn.volume=tv*Math.sin(k*Math.PI/2);
+    if(_musicFade.elOut)_musicFade.elOut.volume=tv*Math.cos(k*Math.PI/2);
+    if(k>=1){
+      if(_musicFade.elOut)_musicFade.elOut.pause();
+      _musicFade=null;
+    }
+  }else{
+    var c2=_musicEls[_musicCur];
+    if(c2&&!c2.paused)c2.volume=_musicTargetVol();
+  }
+}
+// Contrôle régulier indépendant de la boucle de jeu :
+// gère aussi le retour menu et l'onglet caché (animate() s'y arrête).
+setInterval(_musicTick,100);
+document.addEventListener('visibilitychange',_musicTick);
+function updateMusic(dt){_musicTick();}
 
 // ════════════════════════════════════════════════════════
 //  SONS DIRECTIONNELS — ennemi dans rayon 30 blocs
@@ -433,7 +492,7 @@ function updateAudio(dt){
   }
   updateFireSound(nf);
 
-  // Musique procédurale
+  // Musique d'ambiance (pistes MP3)
   updateMusic(dt);
 
   // Sons directionnels ennemis

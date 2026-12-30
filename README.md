@@ -26,7 +26,7 @@ mêmes variables globales.
 | `js/gameplay.js` | 1 492 | Combat, casse de blocs, furtivité, construction, radeau, déplacements, contrôles, menu/boot (9775-11266) |
 | `js/save.js` | 212 | Sauvegarde/chargement localStorage (11267-11478) |
 | `js/systems.js` | 720 | Manette, lance-pierre/arc, coffres joueur, cuisson (11479-12198) |
-| `js/audio.js` | 483 | Audio Web Audio : SFX, ambiance, musique procédurale (12199-12681) |
+| `js/audio.js` | 542 | Audio Web Audio : SFX, ambiances, musiques MP3 adaptatives (voir ci-dessous) |
 | `js/ui.js` | 836 | Éditeur HUD, feedback, viewmodel 1re personne, boucle `animate()` (12682-13517) |
 
 Ordre de chargement (dans `index.html`, à ne pas changer sans vérifier les
@@ -37,6 +37,29 @@ Pourquoi 13 fichiers JS plutôt que 6 : dans le fichier unique, les thèmes
 s'entremêlent (déplacements/contrôles/menu après les mobs, audio avant le
 HUD…). Chaque fichier est un intervalle contigu du code d'origine, dans
 l'ordre — c'est ce qui rend la preuve de fidélité ci-dessous possible.
+
+## Musiques d'ambiance
+
+Depuis le 30 décembre 2026, la musique de fond est assurée par 6 pistes
+MP3 dans le dossier `audio/` (2 par ambiance, ré-encodées en 128 kbps,
+~21,7 Mo au total, chargées une à la fois), en remplacement de l'ancienne
+musique procédurale. Les effets sonores et ambiances d'environnement
+(Web Audio) sont inchangés, et le réglage de volume du jeu s'applique
+aussi à la musique.
+
+| Ambiance | Pistes | Quand |
+|---|---|---|
+| Calme | `audio/calme1.mp3`, `audio/calme2.mp3` | le jour (et à l'aube) |
+| Nuit | `audio/nuit1.mp3`, `audio/nuit2.mp3` | la nuit, au crépuscule, et dans les grottes |
+| Camp | `audio/camp1.mp3`, `audio/camp2.mp3` | près d'un village cannibale ou du camp de la grotte |
+
+Priorité : camp > nuit > calme. L'ambiance camp s'active à moins de
+28 blocs d'un village cannibale ou du camp de grotte, et se relâche
+au-delà de 38 blocs (hystérésis anti-bascule en bordure). Dans chaque
+ambiance, les deux pistes s'enchaînent en alternance ; tout changement
+d'ambiance ou de piste se fait en fondu enchaîné de 3 secondes. La
+musique se met en pause au retour au menu et quand l'onglet est caché,
+puis reprend où elle en était.
 
 ## Fidélité au code d'origine
 
