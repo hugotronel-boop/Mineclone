@@ -41,8 +41,8 @@ function loadHudPositions(){
       var p=data[id];
       // Passer en position fixed absolue
       el.style.position='fixed';
-      if(p.left){el.style.left=p.left;el.style.right='';}
-      if(p.top){el.style.top=p.top;el.style.bottom='';}
+      if(p.left){el.style.left=p.left;el.style.right='auto';}
+      if(p.top){el.style.top=p.top;el.style.bottom='auto';}
       if(p.right&&!p.left){el.style.right=p.right;}
       if(p.bottom&&!p.top){el.style.bottom=p.bottom;}
     }
@@ -61,69 +61,142 @@ function resetHudPositions(){
   showPopup('↩ HUD réinitialisé',player.pos?player.pos.clone().add(new THREE.Vector3(0,2,0)):new THREE.Vector3(0,5,0));
 }
 
+// ── Neutralisation des actions pendant l'édition ──────────
+// Les actions des boutons sont sur pointerdown (touchstart pour le
+// joystick) : elles partaient avant/avec l'ancien drag touchstart.
+// Ici, en mode édition, tout événement visant un bouton déplaçable est
+// intercepté en phase capture sur document, avant les handlers du jeu,
+// et le déplacement est géré en pointer events par l'éditeur lui-même.
+// Les contrôles de la barre d'édition ne sont pas dans HUD_BTNS : intacts.
+var _hudDrag=null,_hudLockedSave=null,_hudRaisedParents=[];
+
+function _hudElOf(target){
+  while(target&&target!==document.body){
+    if(target.id&&HUD_BTNS[target.id])return target;
+    target=target.parentElement;
+  }
+  return null;
+}
+
+// Couper toute action en cours (bouton maintenu en entrant/sortant
+// d'édition) pour ne pas laisser d'état collé : saut, joystick,
+// caméra, casse, placement répété, charge fronde/arc (annulée, pas tirée).
+function _hudResetActions(){
+  jumpHeld=false;
+  if(typeof player!=='undefined'&&player)player.jumpBuffer=0;
+  if(typeof joystick!=='undefined'){joystick.active=false;joystick.dx=0;joystick.dy=0;}
+  var knob=document.getElementById('joystick-knob');
+  if(knob)knob.style.transform='translate(-50%,-50%)';
+  if(typeof camTouches!=='undefined')camTouches={};
+  if(typeof stopBreaking==='function')stopBreaking();
+  if(typeof placeTimer!=='undefined'&&placeTimer){clearInterval(placeTimer);placeTimer=null;}
+  if(typeof _slingActive!=='undefined'&&_slingActive){_slingCharge=0;slingRelease();}
+  if(typeof _bowActive!=='undefined'&&_bowActive){_bowCharge=0;bowRelease();}
+  if(typeof _mouseRightDown!=='undefined')_mouseRightDown=false;
+}
+
+function _hudStop(e){
+  e.preventDefault();e.stopPropagation();
+  if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+}
+
+// touch/mouse/click : bloqués sur les boutons déplaçables en édition
+// (le drag passe par les pointer events ci-dessous).
+function _hudBlock(e){
+  if(!HUD_EDIT_MODE)return;
+  if(_hudElOf(e.target))_hudStop(e);
+}
+
+function _hudPointerDown(e){
+  if(!HUD_EDIT_MODE)return;
+  var el=_hudElOf(e.target);
+  if(!el)return;
+  _hudStop(e);
+  if(_hudDrag)return; // un seul drag à la fois
+  var rect=el.getBoundingClientRect();
+  // Passer en position absolue fixed
+  el.style.position='fixed';
+  el.style.right='auto';el.style.bottom='auto'; // sinon le right/bottom CSS étire les éléments à taille auto (flèches)
+  el.style.left=rect.left+'px';
+  el.style.top=rect.top+'px';
+  _hudDrag={el:el,id:e.pointerId,offX:e.clientX-rect.left,offY:e.clientY-rect.top,w:rect.width,h:rect.height};
+}
+
+function _hudPointerMove(e){
+  if(!HUD_EDIT_MODE)return;
+  if(_hudElOf(e.target)||(_hudDrag&&e.pointerId===_hudDrag.id))_hudStop(e);
+  if(!_hudDrag||e.pointerId!==_hudDrag.id)return;
+  var nx=Math.max(0,Math.min(window.innerWidth-_hudDrag.w,e.clientX-_hudDrag.offX));
+  var ny=Math.max(0,Math.min(window.innerHeight-_hudDrag.h,e.clientY-_hudDrag.offY));
+  _hudDrag.el.style.left=nx+'px';_hudDrag.el.style.top=ny+'px';
+}
+
+function _hudPointerEnd(e){
+  if(!HUD_EDIT_MODE)return;
+  if(_hudElOf(e.target)||(_hudDrag&&e.pointerId===_hudDrag.id))_hudStop(e);
+  if(_hudDrag&&e.pointerId===_hudDrag.id)_hudDrag=null;
+}
+
+document.addEventListener('pointerdown',_hudPointerDown,true);
+document.addEventListener('pointermove',_hudPointerMove,true);
+document.addEventListener('pointerup',_hudPointerEnd,true);
+document.addEventListener('pointercancel',_hudPointerEnd,true);
+['touchstart','touchmove','touchend','touchcancel','mousedown','mousemove','mouseup','click'].forEach(function(t){
+  document.addEventListener(t,_hudBlock,true);
+});
+
 function enterHudEdit(){
   HUD_EDIT_MODE=true;
+  _hudDrag=null;
+  _hudResetActions();
+  // Joystick verrouillé (avance auto) : pause pendant l'édition, restauré à la sortie
+  if(typeof _jLocked!=='undefined'&&_jLocked){
+    _hudLockedSave={dx:_jLockedDx,dy:_jLockedDy};_jLockedDx=0;_jLockedDy=0;
+  }
   document.getElementById('hud-edit-overlay').classList.add('active');
   document.getElementById('hud-edit-bar').classList.add('active');
-  // Ajouter classe draggable + activer drag sur chaque bouton
+  _hudRaisedParents=[];
   for(var id in HUD_BTNS){
     var el=document.getElementById(id);
     if(!el)continue;
     el.classList.add('hud-draggable');
     el.style.pointerEvents='all';
-    (function(elem){
-      elem._hudDragHandler=function(e){
-        if(!HUD_EDIT_MODE)return;
-        e.preventDefault();e.stopPropagation();
-        var isTouch=e.type==='touchstart';
-        var startX=isTouch?e.touches[0].clientX:e.clientX;
-        var startY=isTouch?e.touches[0].clientY:e.clientY;
-        var rect=elem.getBoundingClientRect();
-        var offX=startX-rect.left;
-        var offY=startY-rect.top;
-        // Passer en position absolue fixed
-        elem.style.position='fixed';
-        elem.style.right='';elem.style.bottom='';
-        elem.style.left=rect.left+'px';
-        elem.style.top=rect.top+'px';
-        function onMove(ev){
-          var cx=ev.touches?ev.touches[0].clientX:ev.clientX;
-          var cy=ev.touches?ev.touches[0].clientY:ev.clientY;
-          var nx=Math.max(0,Math.min(window.innerWidth-rect.width,cx-offX));
-          var ny=Math.max(0,Math.min(window.innerHeight-rect.height,cy-offY));
-          elem.style.left=nx+'px';elem.style.top=ny+'px';
-        }
-        function onEnd(){
-          document.removeEventListener('mousemove',onMove);
-          document.removeEventListener('mouseup',onEnd);
-          document.removeEventListener('touchmove',onMove);
-          document.removeEventListener('touchend',onEnd);
-        }
-        document.addEventListener('mousemove',onMove,{passive:false});
-        document.addEventListener('mouseup',onEnd);
-        document.addEventListener('touchmove',onMove,{passive:false});
-        document.addEventListener('touchend',onEnd);
-      };
-      elem.addEventListener('mousedown',elem._hudDragHandler);
-      elem.addEventListener('touchstart',elem._hudDragHandler,{passive:false});
-    })(el);
+    // Au-dessus de l'overlay (90) et de la barre d'édition (91), sinon
+    // les flèches ◄►, recouvertes par la barre, sont indéplaçables.
+    if(el._hudPrevZ===undefined)el._hudPrevZ=el.style.zIndex;
+    if(getComputedStyle(el).position==='static')el.style.position='relative';
+    el.style.zIndex='95';
+    var p=el.parentElement;
+    while(p&&p!==document.body){
+      if(getComputedStyle(p).position!=='static'&&_hudRaisedParents.indexOf(p)<0){
+        p._hudPrevZ=p.style.zIndex;p.style.zIndex='95';_hudRaisedParents.push(p);
+      }
+      p=p.parentElement;
+    }
   }
 }
 
 function exitHudEdit(){
   HUD_EDIT_MODE=false;
+  _hudDrag=null;
+  _hudResetActions();
+  if(_hudLockedSave&&typeof _jLocked!=='undefined'&&_jLocked){
+    _jLockedDx=_hudLockedSave.dx;_jLockedDy=_hudLockedSave.dy;
+  }
+  _hudLockedSave=null;
   document.getElementById('hud-edit-overlay').classList.remove('active');
   document.getElementById('hud-edit-bar').classList.remove('active');
   for(var id in HUD_BTNS){
     var el=document.getElementById(id);
     if(!el)continue;
     el.classList.remove('hud-draggable');
-    if(el._hudDragHandler){
-      el.removeEventListener('mousedown',el._hudDragHandler);
-      el.removeEventListener('touchstart',el._hudDragHandler);
-      delete el._hudDragHandler;
-    }
+    if(el._hudPrevZ!==undefined){el.style.zIndex=el._hudPrevZ;delete el._hudPrevZ;}
   }
+  for(var i=0;i<_hudRaisedParents.length;i++){
+    var p=_hudRaisedParents[i];
+    p.style.zIndex=p._hudPrevZ||'';delete p._hudPrevZ;
+  }
+  _hudRaisedParents=[];
 }
 
 // Boutons éditeur

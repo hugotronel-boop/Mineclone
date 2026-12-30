@@ -872,6 +872,9 @@ cursor: pointer;
 cursor: grab !important;
 outline: 2px dashed rgba(255,255,100,0.8) !important;
 outline-offset: 2px;
+touch-action: none !important;
+-webkit-user-select: none;
+user-select: none;
 }
 .hud-draggable:active { cursor: grabbing !important; }
 
