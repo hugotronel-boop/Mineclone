@@ -226,7 +226,7 @@ function renderMap(){
     if(!_fogGrid[vfog.fz*FOG_W+vfog.fx])continue;
     var vp=toS(genChunk._villages[vi].x,genChunk._villages[vi].z);
     ctx.fillStyle='#ffdd00';ctx.fillRect(vp.sx-3,vp.sy-1,6,2);ctx.fillRect(vp.sx-1,vp.sy-3,2,6);
-    ctx.font='9px monospace';ctx.fillStyle='#ffee88';ctx.fillText(genChunk._villages[vi].name||'Village',vp.sx+5,vp.sy-3);
+    ctx.font='9px monospace';ctx.fillStyle='#ffee88';ctx.fillText(genChunk._villages[vi].name||'Campement',vp.sx+5,vp.sy-3);
   }
 
   // ── 4. Marqueur de mort — point rouge toujours visible ──────
@@ -271,7 +271,7 @@ function renderMap(){
 
   // ── 5. Légende ──────────────────────────────────────────────
   ctx.fillStyle='rgba(0,0,0,0.65)';ctx.fillRect(4,H-70,130,66);
-  var leg=[['#1a4a8a','Océan'],['#e8d090','Plage'],['#6abf3a','Plaine'],['#2a7a20','Forêt'],['#888888','Montagne'],['#ffdd00','Village']];
+  var leg=[['#1a4a8a','Océan'],['#e8d090','Plage'],['#6abf3a','Plaine'],['#2a7a20','Forêt'],['#888888','Montagne'],['#ffdd00','Campement']];
   for(var li=0;li<leg.length;li++){var lx2=6+(li%2)*65,ly2=H-68+Math.floor(li/2)*20;ctx.fillStyle=leg[li][0];ctx.fillRect(lx2,ly2,12,12);ctx.fillStyle='#fff';ctx.font='9px monospace';ctx.fillText(leg[li][1],lx2+15,ly2+10);}
 
   // Compteur exploration

@@ -673,7 +673,7 @@ function genChunk(cx,cz){
         var _lx2=_mx-x0,_lz2=_mz-z0;
         const at=_lx2+cs2*(_my+ch2*_lz2);
         treeStyles.get(data)?.delete(at);
-        villagePaint.get(data)?.delete(at);
+        campParts.get(data)?.delete(at);
         data[at]=_modifiedBlocks[_mk];
       }
     }
@@ -687,203 +687,242 @@ function genChunk(cx,cz){
   return data;
 }
 
-// Les cinq plans sont distribués sans répétition, dans l'ordre des sites.
+// Coordonnées des abris, sens de l'ouverture, type de toit et demi-longueur.
+// Les trois premiers abris de chaque camp contiennent les coffres.
 const villagePlans=[
-  {name:'Fort Braise',color:[161,44,31],rx:14,rz:14,cut:0,gates:[0,2]},
-  {name:'Cercle du Soleil',color:[212,124,20],rx:14,rz:14,cut:8,gates:[0,1,2,3]},
-  {name:'Halle des Pins',color:[28,118,92],rx:12,rz:16,cut:3,gates:[0,2,3]},
-  {name:'Temple du Serpent',color:[118,56,146],rx:15,rz:13,cut:5,gates:[0,1,3]},
-  {name:'Les Deux Tours',color:[32,95,162],rx:16,rz:12,cut:2,gates:[0,1,3]}
+  {name:'Les Os suspendus',
+    huts:[[-7,-4,1,0,2],[5,-7,0,1,2],[8,3,3,0,2],[-5,7,2,1,2]],
+    fires:[[0,1]], idols:[[-3,-2],[2,-3],[4,1],[-3,4],[2,5]], racks:[[-10,2,1]]},
+  {name:'Les Séchoirs',
+    huts:[[-8,4,1,1,2],[0,-8,0,0,3],[8,-3,3,1,2],[6,7,2,0,2]],
+    fires:[[-3,-2],[4,2]], idols:[[-6,9],[3,10]], racks:[[-4,3,1],[0,2,1],[8,2,0],[-8,-5,0]]},
+  {name:'La Longue Hutte',
+    huts:[[-6,-1,1,0,5],[5,-7,0,1,2],[7,4,3,0,2],[-4,8,2,1,2]],
+    fires:[[0,0]], idols:[[-1,-5],[2,6],[-9,6]], racks:[[3,-2,1],[7,10,0]]},
+  {name:'Les Trois Brasiers',
+    huts:[[0,-8,0,2,2],[-8,3,1,2,2],[8,3,3,2,2],[-7,-6,1,1,2],[8,-6,3,1,2]],
+    fires:[[-4,-2],[4,-2],[0,5]], idols:[[0,0],[-4,8],[4,8]], racks:[[-9,9,0]]},
+  {name:'La Fourche',
+    huts:[[-8,-5,1,0,3],[-7,6,1,1,2],[7,-5,3,2,2],[8,6,3,0,2]],
+    fires:[[-3,1],[5,0]], idols:[[0,-8],[-1,8],[2,9]], racks:[[-4,-5,1],[4,5,1]]}
 ];
-const villagePaint=new WeakMap(),villageTextures=[];
-function villageTexture(code){
-  if(villageTextures[code])return villageTextures[code];
-  const k=Math.floor(code/2),rgb=villagePlans[k].color;
-  const cv=document.createElement('canvas');cv.width=cv.height=16;
-  const ctx=cv.getContext('2d');
-  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
-    const u=Math.abs(x-7.5),v=Math.abs(y-7.5);
-    const symbol=[
-      u<=(y-2)*.44&&y<13&&(u>1||y<9),
-      Math.abs(Math.hypot(u,v)-4)<1||u+v<=1.5||((u<1||v<1)&&u+v>=6),
-      (y>=3&&y<=11&&u<=1+(y-3)%4&&u<=y-2)||(y>=10&&y<=13&&u<1),
-      Math.abs(x-(y<6?10:y>9?5:15-y))<=1&&v<6||((y===3||y===12)&&u<3),
-      (u>=2&&u<=4&&v<=5)||(v<1&&u<=4)
-    ][k];
-    const trim=(code%2)&&(symbol||v===7.5);
-    const tone=.9+hash(x,y,112)*.19-(y%4===0?.19:0);
-    ctx.fillStyle=trim?'#ffe3a2':'rgb('+rgb.map(c=>Math.round(c*tone)).join(',')+')';
-    ctx.fillRect(x,15-y,1,1);
-  }
-  return villageTextures[code]=new THREE.CanvasTexture(cv,'bark');
-}
-
+const campParts=new WeakMap();
+const campAxes=[[0,1],[1,0],[0,-1],[-1,0]];
 function genVillage(data,idx,cx,cz,vcx,vcz,vwx,vh,vwz,kind=0){
-  const plan=villagePlans[kind],{rx,rz,cut,gates}=plan,size=CHUNK_SIZE;
+  const plan=villagePlans[kind],size=CHUNK_SIZE;
   const turn=Math.floor(hash(vwx,vwz,SEED+710)*4);
-  const ax=[1,0,-1,0][turn],az=[0,1,0,-1][turn];
+  const [az,ax]=campAxes[turn];
   const ox=vwx-cx*size,oz=vwz-cz*size;
-  if(ox< -19||oz< -19||ox>=size+19||oz>=size+19)return;
-  const paint=new Map();
-  villagePaint.set(data,paint);
-  const tint=-1,crest=-2;
-  function put(x,h,z,id){
+  if(ox< -16||oz< -16||ox>=size+16||oz>=size+16)return;
+  const parts=new Map();
+  campParts.set(data,parts);
+  function put(x,h,z,id,detail){
     const a=ox+ax*x-az*z,b=oz+az*x+ax*z,y=vh+h;
     if(a<0||b<0||a>=size||b>=size||y<0||y>=CHUNK_HEIGHT)return;
     const at=idx(a,y,b);
     treeStyles.get(data)?.delete(at);
-    if(id<0)paint.set(at,kind*2+(id===crest?1:0));
-    else paint.delete(at);
-    data[at]=id<0?B_WOOD:id;
+    data[at]=id;
+    parts.delete(at);
+    if(detail)parts.set(at,{...detail,x:cx*size+a+.5,y,z:cz*size+b+.5,dir:(detail.dir-turn+4)%4});
   }
-  function post(x,z,h,id=B_WOOD){
-    for(let i=1;i<=h;i++)put(x,i,z,id);
-  }
-  function inside(x,z){
-    return Math.abs(x)<=rx&&Math.abs(z)<=rz&&Math.abs(x)+Math.abs(z)<=rx+rz-cut;
-  }
-  const axes=[[0,1],[1,0],[0,-1],[-1,0]];
-  // Ne terrasser que les colonnes de la région courante.
+  // Clairière et sentiers usés autour des feux, sans contour rectiligne.
   for(let a=0;a<size;a++)for(let b=0;b<size;b++){
     const x=(a-ox)*ax+(b-oz)*az,z=(b-oz)*ax-(a-ox)*az;
-    const u=Math.abs(x),v=Math.abs(z);
-    const side=v>=rz?z>0?0:2:x>0?1:3;
-    const opening=gates.includes(side)&&(side%2?v:u)<=1;
-    const outside=Math.max(u-rx,v-rz);
-    if(!inside(x,z)&&!(opening&&outside>0&&outside<=3))continue;
+    const noise=hash(x,z,SEED+29),r=Math.hypot(x,z);
+    if(r>14+noise*1.6)continue;
     const ground=getH(a+cx*size,b+cz*size);
-    const floor=outside>0?Math.max(-outside,Math.min(outside,ground-1-vh)):0;
-    for(let y=ground-1;y<vh+floor;y++)put(x,y-vh,z,B_DIRT);
-    for(let y=vh+floor+1;y<=Math.max(vh+16,ground+12)&&y<CHUNK_HEIGHT;y++){
+    for(let y=ground-1;y<vh;y++)put(x,y-vh,z,B_DIRT);
+    for(let y=vh+1;y<=Math.max(vh+16,ground+12)&&y<CHUNK_HEIGHT;y++){
       if(data[idx(a,y,b)]!==B_AIR)put(x,y-vh,z,B_AIR);
     }
-    const road=u<=1||v<=1||kind===1&&Math.abs(Math.hypot(u,v)-6)<1.3;
-    put(x,floor,z,road?B_GRAVEL:hash(x,z,SEED+75)<.18?B_GRAVEL:B_DIRT);
-    if(outside>0||opening||!axes.some(([dx,dz])=>!inside(x+dx,z+dz)))continue;
-    const n=u+v;
-    const height=kind===0?4+(n%2):kind===1?2+(n%3===0?2:0):3+(n%4===0?1:0);
-    post(x,z,height,kind===0||kind===3?B_STONE:B_WOOD);
-    if(n%4===0)put(x,height,z,tint);
-    if(n%7===0)put(x,height+1,z,B_TORCH);
+    const worn=plan.fires.some(([i,j])=>Math.hypot(i-x,j-z)<2+noise*2)||
+      Math.abs(x-1.6*Math.sin(z*.45))<1+noise||plan.huts.some(([i,j])=>Math.hypot(i-x,j-z)<3.2);
+    put(x,0,z,worn?(noise>.82?B_GRAVEL:B_DIRT):noise<.18?B_DIRT:B_GRASS);
+    if(!worn&&r>11&&noise>.93)put(x,1,z,noise>.975?B_STUMP:B_NETTLES);
   }
-  // Portiques avec blason, passage libre sur trois blocs.
-  for(const g of gates){
-    const [dx,dz]=axes[g],r=dx?rx:rz;
-    for(let i=-3;i<=3;i++){
-      const x=dx*r+dz*i,z=dz*r-dx*i;
-      if(Math.abs(i)===2){post(x,z,6);put(x,7,z,B_TORCH);}
-      put(x,5,z,i===0?crest:tint);
-      put(x,4,z,B_WOOD);
-      if(Math.abs(i)<2)put(x,6,z,B_WOOD);
-    }
+  plan.huts.forEach(([x,z,dir,shape,d],i)=>{
+    const [dx,dz]=campAxes[dir];
+    // Le poteau arrière porte le modèle. Les côtés sont des clôtures destructibles.
+    put(x-d*dx,1,z-d*dz,B_FENCE,{type:'hut',dir,shape,d,shade:(kind+i)%3});
+    for(const side of [-2,2])for(let t=-d;t<=d;t++)
+      put(x+side*dz+t*dx,1,z-side*dx+t*dz,B_FENCE,{type:'rail',dir,first:t===-d,last:t===d});
+    for(const a of [-1,1])put(x+a*dz-d*dx,1,z-a*dx-d*dz,B_FENCE);
+    put(x-dx,1,z-dz,i<3?B_CHEST:B_BED);
+
+  });
+  for(const [x,z] of [[-3,11],[3,12],[-4,-11],[5,-11]]){
+    put(x,1,z,B_FENCE);put(x,2,z,B_TORCH);
   }
-  function tower(x,z,h,stone=false){
-    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-      const r=Math.max(Math.abs(a),Math.abs(b));
-      if(Math.abs(a)===1&&Math.abs(b)===1)post(x+a,z+b,h,stone?B_STONE:B_WOOD);
-      put(x+a,h,z+b,r===2?tint:B_WOOD);
-      if(r===2&&(a+b)%2===0)put(x+a,h+1,z+b,stone?B_STONE:B_WOOD);
-    }
-    post(x,z,h+3);put(x,h+4,z,B_TORCH);
-    put(x+1,h+3,z,crest);put(x+2,h+3,z,tint);
+  for(const [x,z] of plan.fires){
+    put(x,1,z,B_CAMPFIRE,{type:'fire',dir:0});
+    if(x===plan.fires[0][0])put(x+1,1,z,B_GRILL);
+    for(const [i,j] of [[-2,1],[1,-2]])put(x+i,1,z+j,B_STUMP);
   }
-  // Bâtiments ouverts sur la place. Les coordonnées sont relatives à la façade.
-  function hall(x,z,dir,w,d,loot){
-    const [dx,dz]=axes[dir];
-    const cell=(a,h,b,id)=>put(x+dz*a+dx*b,h,z-dx*a+dz*b,id);
-    for(let a=-w;a<=w;a++)for(let b=-d;b<=d;b++){
-      cell(a,0,b,B_STONE);
-      if(Math.abs(a)!==w&&Math.abs(b)!==d)continue;
-      if(b===d&&Math.abs(a)<=1)continue;
-      for(let y=1;y<=3;y++){
-        if(y===2&&Math.abs(a)===w&&b%3===0)continue;
-        cell(a,y,b,y===3?tint:B_WOOD);
-      }
-    }
-    if(kind===1){
-      // Pavillons à toiture concentrique autour du cercle rituel.
-      for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++){
-        const r=Math.max(Math.abs(a),Math.abs(b));
-        if(Math.abs(a)+Math.abs(b)>5)continue;
-        cell(a,7-r,b,r%2?tint:B_WOOD);
-      }
-      cell(0,8,0,crest);
-    }else for(let a=-w-1;a<=w+1;a++)for(let b=-d-1;b<=d+1;b++){
-      const h=4+w-Math.abs(a);
-      cell(a,h,b,Math.abs(a)===w+1||a===0?tint:B_WOOD);
-      if(Math.abs(b)===d)for(let y=4;y<h;y++)cell(a,y,b,B_WOOD);
-    }
-    cell(0,4,d,crest);cell(0,1,1-d,loot);
-    cell(w-1,1,0,B_TORCH);
-  }
-  function altar(x,z,h){
-    post(x,z,h,B_STONE);
-    put(x,h-1,z,crest);put(x,h,z,tint);put(x,h+1,z,B_TORCH);
-  }
-  function hearth(x,z){
-    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)
-      if(a*a+b*b<=5)put(x+a,0,z,a*a+b*b>=4?B_STONE:B_GRAVEL);
-    put(x,1,z,B_CAMPFIRE);put(x+1,1,z,B_GRILL);
-  }
-  if(kind===0){
-    for(const x of [-11,11])for(const z of [-11,11])tower(x,z,7,true);
-    for(const x of [-7,7])for(const z of [-5,5])
-      hall(x,z,x<0?1:3,2,2,x===7&&z===5?B_BED:B_CHEST);
-    hearth(0,0);
-  }else if(kind===1){
-    for(const x of [-7,7])for(const z of [-7,7])
-      hall(x,z,z<0?0:2,2,2,x<0&&z<0?B_BED:B_CHEST);
-    for(const [x,z] of [[-4,-2],[4,-2],[-4,2],[4,2],[-2,4],[2,4],[-2,-4],[2,-4]])
-      altar(x,z,4+(x<0?1:0));
-    hearth(0,0);
-  }else if(kind===2){
-    hall(6,0,3,5,3,B_CHEST);
-    hall(-6,-9,1,2,3,B_CHEST);hall(-6,9,1,2,3,B_BED);
-    hall(6,10,2,2,2,B_CHEST);
-    tower(6,-10,8);
-    hearth(-3,0);
-    for(const z of [-5,5]){put(-7,1,z,B_TENT);put(-9,1,z,B_TENT);}
-  }else if(kind===3){
-    // Pyramide à terrasses, escalier axial jusqu'au sanctuaire.
-    for(let h=1;h<=5;h++){
-      const r=7-h;
-      for(let x=-r;x<=r;x++)for(let z=-r;z<=r;z++)
-        put(x,h,z-5,Math.abs(x)===2&&z===r?tint:B_STONE);
-    }
-    for(const x of [-2,2])for(const z of [-7,-3]){
-      for(let h=6;h<=8;h++)put(x,h,z,B_WOOD);
-      put(x,10,z,B_TORCH);
-    }
-    for(let x=-3;x<=3;x++)for(let z=-8;z<=-2;z++)put(x,9,z,x===0&&z===-2?crest:tint);
-    for(let h=10;h<=12;h++){
-      const r=12-h;
-      for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)put(a,h,b-5,h===11?tint:B_STONE);
-    }
-    put(0,13,-5,B_TORCH);
-    put(0,6,-5,B_CHEST);
-    for(const x of [-9,9])hall(x,6,2,2,2,B_CHEST);
-    hearth(0,6);
-  }else{
-    for(const x of [-5,5])tower(x,-3,9);
-    for(let x=-2;x<=2;x++)for(let z=-4;z<=-2;z++){
-      put(x,9,z,z===-3?B_WOOD:tint);
-      if(z!==-3)put(x,10,z,B_FENCE);
-    }
-    // Escalier latéral et ouvertures des créneaux sur la passerelle.
-    for(let h=1;h<=9;h++){
-      post(-5,9-h,h,B_STONE);
-      put(-5,h,9-h,h%3===0?tint:B_WOOD);
-    }
-    put(-5,10,-1,B_AIR);
-    for(const x of [-3,3])put(x,10,-3,B_AIR);
-    hall(0,-8,0,3,2,B_CHEST);
-    for(const x of [-10,10])hall(x,6,2,2,2,B_CHEST);
-    hearth(0,3);
+  for(const [x,z] of plan.idols)put(x,1,z,B_FENCE,{type:'idol',dir:0});
+  for(const [x,z,dir] of plan.racks){
+    const [dx,dz]=campAxes[dir];
+    put(x-dz,1,z+dx,B_FENCE,{type:'rack',dir});
+    put(x+dz,1,z-dx,B_FENCE);
   }
   if(!genChunk._villageSpawns)genChunk._villageSpawns=[];
   if(cx===vcx&&cz===vcz&&!genChunk._villageSpawns.some(v=>v.x===vwx&&v.z===vwz))
     genChunk._villageSpawns.push({x:vwx,z:vwz,h:vh,spawned:false});
 }
+
+// Bois brut, chaume, cuir, os et liens dans un atlas commun aux cinq sites.
+const campArt=(()=>{
+  let atlas;
+  function texture(){
+    if(atlas)return atlas;
+    const cv=document.createElement('canvas');cv.width=cv.height=128;
+    const c=cv.getContext('2d');
+    const colors=[[107,69,41],[183,142,78],[118,109,56],[139,83,49],
+      [228,209,161],[46,30,24],[165,48,30],[189,156,98],[110,51,35],[121,122,104]];
+    colors.forEach((rgb,i)=>{
+      for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+        const straw=i>=1&&i<=3;
+        const t=hash(x,y,i),strand=hash(x,Math.floor(y/9),i+41);
+        if(straw&&y>26+Math.floor(hash(x,0,i)*6))continue;
+        let f=.73+.34*t+.16*strand;
+        if(straw)f+=.46*strand-.23-.18*(y%10)/10;
+        if(i===0)f+=.42*hash(x,1,6)-.21;
+        if(i===7&&((y+x)%5===0))f-=.23;
+        if(i===8&&Math.abs(x-16)>13+t*3)continue;
+        c.fillStyle='rgb('+rgb.map(v=>Math.round(f*v)).join(',')+')';
+        c.fillRect(i%4*32+x,Math.floor(i/4)*32+y,1,1);
+      }
+    });
+    atlas=new THREE.CanvasTexture(cv,'bark');
+    return atlas;
+  }
+  function draw(bucket,part){
+    const {x,y,z,dir,d,shape,shade}=part,[dx,dz]=campAxes[dir];
+    const rand=n=>hash(x+n,z,SEED+87);
+    function face(tile,a,b,c,e,light=1){
+      const m=bucket(-2,'camp'),q=m.cnt;
+      for(const [u,h,v] of [a,b,c,e]){
+        m.pos.push(x+dz*u+dx*v,y+h,z-dx*u+dz*v);
+        m.br.push(light);
+      }
+      const l=(tile%4)*.25+.004,t=Math.floor(tile/4)*.25+.004;
+      m.uv.push(l,t+.242,l+.242,t+.242,l+.242,t,l,t);
+      m.idx.push(q,q+1,q+2,q,q+2,q+3);m.cnt+=4;
+    }
+    // Poutres à section carrée, orientées entre deux points.
+    function beam(a,b,w,tile=0,depth=w){
+      const [i,j,k]=b.map((v,n)=>v-a[n]),len=Math.hypot(i,j,k),r=Math.hypot(i,k);
+      const u=r?[k/r,0,-i/r]:[1,0,0];
+      const v=[j*u[2]/len,(k*u[0]-i*u[2])/len,-j*u[0]/len];
+      function ring(p){
+        return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>p.map((val,n)=>val+(s*w*u[n]+t*depth*v[n])*.5));
+      }
+      const base=ring(a),top=ring(b);
+      for(let n=0;n<4;n++){
+        const next=(n+1)%4;
+        face(tile,base[n],base[next],top[next],top[n],n%2?.83:1);
+      }
+      face(tile,...top);face(tile,...base,.72);
+    }
+    function skull(a,h,b){
+      beam([a,h-.13,b],[a,h+.23,b],.46,4,.37);
+      beam([a,h-.24,b+.04],[a,h-.1,b+.04],.29,4,.29);
+      for(const side of [-1,1]){
+        const i=a+side*.115;
+        beam([i,h-.045,b+.19],[i,h+.09,b+.19],.13,5,.026);
+      }
+      beam([a,h-.14,b+.19],[a,h-.065,b+.19],.065,5,.025);
+    }
+    if(part.type==='rail'){
+      beam([0,0,0],[.04,1.15,0],.115);
+      for(const h of [.39,.81])beam([0,h,part.first?0:-.5],[0,h,part.last?0:.5],.083);
+      beam([.02,.76,0],[.02,.89,0],.15,7);
+      return;
+    }
+    if(part.type==='fire'){
+      for(let j=0;j<10;j++){
+        const a=j*.62832,i=.53*Math.cos(a),k=.53*Math.sin(a);
+        beam([i,0,k],[i,.13+.12*rand(j),k],.23,9);
+        if(j%2===0)beam([i*.8,.08,k*.8],[i*.12,.72,k*.12],.14);
+      }
+      return;
+    }
+    if(part.type==='idol'){
+      const h=2.4+rand(2)*1.5;
+      beam([0,0,0],[0,h+.25,0],.17);
+      for(const s of [-1,1]){
+        beam([0,h-1,0],[s*.86,h+.12,0],.105);
+        beam([s*.74,h-.04,0],[s*.79,h+.43,0],.07,4);
+        beam([s*.51,h-.38,0],[s*.51,h-1.1,0],.033,7);
+        beam([s*.51,h-1.1,0],[s*.54,h-.83,0],.1,4);
+      }
+      beam([0,h-1.2,0],[0,h-.86,0],.24,6);
+      skull(0,h,.17);
+      if(rand(1)>.55){
+        beam([-.7,h-1.6,0],[.7,h-1.6,0],.09);
+        for(const a of [-.57,.57]){
+          beam([a,h-1.6,0],[a,h-2,0],.035,7);
+          skull(a,h-2,.01);
+        }
+      }
+      return;
+    }
+    if(part.type==='rack'){
+      for(const u of [0,2])for(const s of [-1,1])beam([u,0,s*.52],[u,2.38,-s*.13],.115);
+      beam([-.32,1.98,0],[2.32,1.98,0],.14);
+      for(let j=0;j<5;j++){
+        const a=.27+j*.36,h=.53+rand(j)*.57;
+        beam([a,2.08,0],[a,1.61,0],.045,7);
+        beam([a,h,0],[a,1.66,0],.15+rand(8+j)*.11,j===2?4:8,.12);
+      }
+      return;
+    }
+    const end=2*d,high=shape===2?5.4:shape===1?3.5:4.65;
+    beam([0,0,0],[0,high,shape===2?d:0],.19);
+    for(const side of [-1,1]){
+      const eave=shape===1?(side<0?1.18:2.84):1.24;
+      for(const v of [0,end]){
+        beam([side*2,0,v],[side*2,eave+.14,v],.16);
+        const tip=shape===2?d:v;
+        beam([side*2.35,eave-.36,v],[0,high,tip],.155);
+        beam([side*2,eave-.2,v],[side*2,eave+.08,v],.21,7);
+      }
+      beam([side*2,eave,0],[side*2,eave,end],.15);
+      // Bardeaux superposés, frange découpée et faîtage irrégulier.
+      for(let row=0;row<4;row++){
+        const count=d*2+1;
+        function roof(t,p){
+          const v=(p-.5)*(end+1.25)*(shape===2?1-t*.94:1);
+          return [side*(2.45*(1-t)+.05*row),eave-.33+(high-eave+.33)*t,d+v];
+        }
+        for(let j=0;j<count;j++){
+          const a=j/count,b=(j+1.04)/count,lo=row*.25-.08*rand(j+row*5),hi=(row+1)*.25+.015;
+          face(1+shade,roof(lo,a),roof(lo,b),roof(hi,b),roof(hi,a),.79+rand(j+side*7)*.21);
+        }
+      }
+      if(shape===2){
+        for(const v of [0,end]){
+          const u=v===0?0:side*1.25;
+          face(1+shade,[side*2.39,.94,v],[u,.94,v],[0,high,d],[side*.14,high,d],.78);
+        }
+      }
+    }
+    if(shape!==2){
+      beam([0,high,-.84],[0,high,end+.85],.23);
+      for(let j=-2;j<=2;j++){
+        const a=j*.78;
+        beam([a,0,0],[a,high-Math.abs(a)*1.48,0],.22);
+      }
+      face(8,[-1.85,.1,0],[1.85,.1,0],[1.55,2.16,0],[-1.55,2.16,0],.74);
+      for(const s of [-1,1])beam([s*.72,high-1,end],[s*-.44,high+.64,end],.12);
+      beam([0,high-.6,end],[0,high-.19,end],.25,7);
+      skull(0,high-.38,end+.19);
+    }else{
+      for(const s of [-1,1])beam([0,high-.44,d],[s*.49,high+.78,d],.14);
+      beam([0,high-.31,d],[0,high+.21,d],.31,6);
+    }
+  }
+  return {draw,texture};
+})();
 function genRuin(data,idx,lx,rh,lz,cx,cz){
   var CS2=CHUNK_SIZE;
   function set(x,y,z,t){if(x<0||x>=CS2||z<0||z>=CS2||y<0||y>=CHUNK_HEIGHT)return;data[idx(x,y,z)]=t;}
@@ -1256,7 +1295,7 @@ function setBlock(wx,wy,wz,type){
   var lx=((wx%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE,lz=((wz%CHUNK_SIZE)+CHUNK_SIZE)%CHUNK_SIZE;
   var oldBlock=data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)];
   if(type===B_AIR&&oldBlock!==B_AIR&&gameStarted)onBlockBreak(oldBlock,wx,wy,wz);
-  villagePaint.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
+  campParts.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
   treeStyles.get(data)?.delete(lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz));
   data[lx+CHUNK_SIZE*(wy+CHUNK_HEIGHT*lz)]=type;
   rebuildC(cx,cz);if(lx===0)rebuildC(cx-1,cz);if(lx===CHUNK_SIZE-1)rebuildC(cx+1,cz);if(lz===0)rebuildC(cx,cz-1);if(lz===CHUNK_SIZE-1)rebuildC(cx,cz+1);
@@ -1332,7 +1371,7 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
 
   // Chaque case contient l'identifiant et quatre niveaux d'occlusion sur 2 bits.
   // Une fusion n'est possible que si les quatre niveaux coïncident.
-  const local=chunks.get(ckey(cx,cz)),styles=treeStyles.get(local),paint=villagePaint.get(local);
+  const styles=treeStyles.get(chunks.get(ckey(cx,cz)));
   const mask=new Uint32Array(size*Math.max(maxY,size));
   function sweep(axis,row,col,depth,rows,sign){
     const top=axis===Y,plus=sign>0;
@@ -1345,11 +1384,9 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         for(let v=0;v<size;v++,k++,cell+=col){
           const id=grid[cell],outside=cell+axis*sign;
           mask[k]=id&&!grid[outside]?id|(faceAO(outside,row,col)<<8):0;
-          if(id===B_WOOD&&mask[k]&&(paint||styles)){
-            const index=top?u+size*(s+height*v):axis===X?s+size*(u+height*v):v+size*(u+height*s);
-            const dye=paint?.get(index);
-            const material=dye!==undefined?16+dye:top?0:styles?.get(index)||0;
-            mask[k]|=material<<16;
+          if(styles&&id===B_WOOD&&!top&&mask[k]){
+            const index=axis===X?s+size*(u+height*v):v+size*(u+height*s);
+            mask[k]|=(styles.get(index)||0)<<16;
           }
         }
       }
@@ -1364,7 +1401,7 @@ function meshSolidVoxels(cx,cz,maxY,bkt){
         for(let j=0;j<h;j++)mask.fill(0,start+j*size,start+j*size+w);
 
         const material=code>>>16;
-        const surface=material>=16?'paint'+(material-16):material?'bark'+material:face;
+        const surface=material?'bark'+material:face;
         const b=bkt(code&255,surface),q=b.cnt;
         const a=v+(reverse?w:0),d=v+(reverse?0:w);
         if(top){
@@ -1708,6 +1745,13 @@ function buildMesh(cx,cz,refreshOnly){
   var wP=[],wU=[],wB=[],wI=[],wC=0;
 
   meshSolidVoxels(cx,cz,maxY,bkt);
+  const props=campParts.get(data);
+  if(props)for(const [at,part] of props){
+    if(data[at]===(part.type==='fire'?B_CAMPFIRE:B_FENCE)){
+      campArt.draw(bkt,part);
+      maxY=Math.max(maxY,part.y+7);
+    }
+  }
   const styles=treeStyles.get(data);
   // Feuilles
   for(var lx=0;lx<CS;lx++)for(var y=0;y<maxY;y++)for(var lz=0;lz<CS;lz++){
@@ -1775,7 +1819,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=b.face.startsWith('paint')?villageTexture(+b.face.slice(5)):b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face==='camp'?campArt.texture():b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
@@ -1831,15 +1875,15 @@ function buildMesh(cx,cz,refreshOnly){
       }
     }
   }
-  function addFlame(parent,x,y,z,kind){
+  function addFlame(parent,x,y,z,kind,factor=1){
     var camp=kind==='camp';
     var matO=new THREE.MeshBasicMaterial({color:0xff6418});
     var matY=new THREE.MeshBasicMaterial({color:0xffe060});
     var cs=camp?0.18:0.09, ch=camp?0.34:0.16, ts=camp?0.08:0.045, th=camp?0.24:0.11;
-    var core=wbox(matO,cs,ch,cs,x,y,z);
-    var tip=wbox(matY,ts,th,ts,x,y+(camp?0.16:0.1),z);
+    var core=wbox(matO,cs*factor,ch*factor,cs*factor,x,y,z);
+    var tip=wbox(matY,ts*factor,th*factor,ts*factor,x,y+(camp?0.16*factor:0.1),z);
     parent.add(core);parent.add(tip);
-    group.userData.flames.push({core:core,tip:tip,matO:matO,matY:matY,kind:kind,ph:Math.random()*6.28,cy:y,ty:y+(camp?0.16:0.1),cx:x,cz:z});
+    group.userData.flames.push({core:core,tip:tip,matO:matO,matY:matY,kind:kind,ph:Math.random()*6.28,cy:y,ty:y+(camp?0.16*factor:0.1),cx:x,cz:z});
   }
   function stickRail(g,dx,dz,y,len){
     var m=wbox(barkD, dx?len:0.07, 0.07, dz?len:0.07, dx*0.28, y, dz*0.28);
@@ -1848,7 +1892,7 @@ function buildMesh(cx,cz,refreshOnly){
     g.add(wbox(ropeM,0.05,0.05,0.05, dx*0.06, y, dz*0.06));
   }
   for(var flx=0;flx<CS;flx++)for(var fy=0;fy<maxY;fy++)for(var flz=0;flz<CS;flz++){
-    if(getD(flx,fy,flz)!==B_FENCE)continue;
+    if(getD(flx,fy,flz)!==B_FENCE||props?.has(flx+CS*(fy+CH*flz)))continue;
     var fg=new THREE.Group();
     var post=wbox(bark,0.12,1.18,0.11,0.03,0.55,-0.02);
     post.rotation.y=0.18;post.rotation.z=0.05;fg.add(post);
@@ -1931,9 +1975,10 @@ function buildMesh(cx,cz,refreshOnly){
     mg.add(wbox(stoneM,0.14,0.1,0.16,-0.36,0.05, 0.18));
     mg.add(wbox(stoneM,0.15,0.1,0.14, 0.2,0.05,-0.36));
     mg.add(wbox(stoneM,0.14,0.1,0.15,-0.22,0.05,-0.32));
-    addFlame(mg,0,0.28,0,'camp');
-    addFlame(mg,0.07,0.22,0.05,'camp');
-    addFlame(mg,-0.06,0.2,-0.04,'camp');
+    const f=props?.get(mlx+CS*(my+CH*mlz))?.type==='fire'?2.4:1;
+    addFlame(mg,0,0.28*f,0,'camp',f);
+    addFlame(mg,0.07*f,0.22*f,0.05*f,'camp',f);
+    addFlame(mg,-0.06*f,0.2*f,-0.04*f,'camp',f);
     mg.position.set(ox+mlx+0.5,my,oz+mlz+0.5);
     mg.rotation.y=yawFromDir(blockDirAt(ox+mlx,my,oz+mlz));
     group.add(mg);
