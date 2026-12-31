@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=salon1">
+<link rel="stylesheet" href="css/style.css?v=field1">
 
 </head>
 <body>
@@ -18,7 +18,7 @@
 
   <!-- Hint tracking souris -->
 
-  <div id="tracking-hint" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.7);color:#fff;padding:16px 28px;font-size:15px;font-family:'Courier New',monospace;border:2px solid #aaa;z-index:50;pointer-events:none;text-align:center;display:none;">🖱️ Clic droit maintenu = caméra</div>
+  <div id="tracking-hint" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.7);color:#fff;padding:16px 28px;font-size:15px;font-family:'Courier New',monospace;border:2px solid #aaa;z-index:50;pointer-events:none;text-align:center;display:none;">Clic droit pour regarder · H pour les infos</div>
 
   <!-- Viseur -->
 
@@ -26,22 +26,6 @@
   <div id="crosshair-dot"></div>
 
   <!-- HUD infos -->
-
-  <div id="stealth-hud">
-    <div id="stealth-eye" class="stealth-ico vis-open"><span class="eye"><span class="pupil"></span></span></div>
-    <div id="stealth-noise" class="stealth-ico noise-0"><span class="noise-waves"><i></i><i></i><i></i></span></div>
-  </div>
-  <div id="ammo-hud">
-    <div id="ammo-pouch" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas><b>0</b></div>
-    <div id="ammo-quiver" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas><b>0</b></div>
-    <div id="equip-worn" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas></div>
-  </div>
-  <div id="info"><span id="mc-online" hidden></span>
-    <span id="fps">60</span> FPS<br>
-    <span id="pos"></span><br>
-    <span id="daytime-hud"></span> &nbsp;<span id="weather-hud"></span><br>
-    <span id="mode-hud" style="color:#4af;font-size:10px;"></span>
-  </div>
 
   <!-- Météo -->
 
@@ -68,14 +52,35 @@
 
   <!-- Barres de survie -->
 
-  <div id="survival-bars">
-    <div id="hearts-row"></div>
-    <div id="food-row"></div>
-    <div id="thirst-row"></div>
-    <div id="stamina-row"></div>
-    <div id="air-row"></div>
-    <div id="temp-row"></div>
+  <aside id="field-hud" aria-label="État du joueur">
+    <button id="vitals-toggle" aria-label="Détails de survie (H)" aria-expanded="false" aria-controls="survival-bars info"></button>
+    <div id="survival-bars">
+      <div id="hearts-row" class="vital" role="meter" aria-label="Vie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z"/></svg><span>Vie</span><i></i><b></b></div>
+      <div id="air-row" class="vital" role="meter" aria-label="Air"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9M9 10C7 3 3 12 2 17c0 4 7 2 8-1v-5l2-2 2 2v5c1 3 8 5 8 1-1-5-5-14-7-7"/></svg><span>Air</span><i></i><b></b></div>
+      <div id="stamina-row" class="vital" role="meter" aria-label="Endurance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-13h-7Z"/></svg><span>Endurance</span><i></i><b></b></div>
+      <div id="thirst-row" class="vital" role="meter" aria-label="Eau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0C19 10 14 6 12 2ZM9 15q0 3 3 3"/></svg><span>Eau</span><i></i><b></b></div>
+      <div id="food-row" class="vital" role="meter" aria-label="Faim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v6q0 3 3 3t3-3V3M7 3v18M19 21V3q-5 3-5 11h5"/></svg><span>Faim</span><i></i><b></b></div>
+      <div id="temp-row" class="vital" role="meter" aria-label="Température"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0M12 9v8"/></svg><span>Température</span><i></i><b></b></div>
+    </div>
+    <div id="vital-warning" role="status"></div>
+  <div id="stealth-hud">
+    <div id="stealth-eye" class="stealth-ico vis-open"><span class="eye"><span class="pupil"></span></span></div>
+    <div id="stealth-noise" class="stealth-ico noise-0"><span class="noise-waves"><i></i><i></i><i></i></span></div>
   </div>
+  <div id="ammo-hud">
+    <div id="ammo-pouch" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas><b>0</b></div>
+    <div id="ammo-quiver" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas><b>0</b></div>
+    <div id="equip-worn" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas></div>
+  </div>
+  <div id="info"><span id="mc-online" hidden></span>
+    <span id="fps">60</span> FPS<br>
+    <span id="pos"></span><br>
+    <span id="daytime-hud"></span> &nbsp;<span id="weather-hud"></span><br>
+    <span id="mode-hud" style="color:#4af;font-size:10px;"></span>
+  </div>
+
+    <button id="btn-hud-edit">Déplacer les commandes</button>
+  </aside>
 
   <!-- Hotbar -->
 
@@ -104,19 +109,19 @@
   </div>
   <div id="camera-zone"></div>
   <div id="action-btns">
-    <div class="action-btn" id="btn-break">&#x26CF;</div>
-    <div class="action-btn" id="btn-jump">&#x2191;</div>
-    <div class="action-btn" id="btn-crouch">&#x1F9CE;</div>
-    <div class="action-btn" id="btn-place">&#x1F9F1;</div>
+    <div class="action-btn" id="btn-break" aria-label="Miner ou attaquer" title="Miner ou attaquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 16 7l2 2L5 22ZM6 3q13-1 15 15L13 9Z"/></svg></div>
+    <div class="action-btn" id="btn-jump" aria-label="Sauter" title="Sauter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 18V3M5 10l7-7 7 7M5 21h14"/></svg></div>
+    <div class="action-btn" id="btn-crouch" aria-label="S’accroupir" title="S’accroupir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0M8 14l4-6 4 5h5M12 8 6 9l-3 5M8 14h7l-4 7M8 14l2 4H4"/></svg></div>
+    <div class="action-btn" id="btn-place" aria-label="Utiliser ou placer">&#x1F9F1;</div>
   </div>
   <div id="block-arrows">
     <div class="arrow-btn" id="btn-prev">&#x25C4;</div>
     <div class="arrow-btn" id="btn-next">&#x25BA;</div>
   </div>
-  <div id="btn-inv-mobile">&#x1F392;</div>
-  <div id="btn-map">🗺️</div>
-  <button id="btn-settings-hud">⚙️</button>
-  <div id="btn-hud-edit">✥</div>
+  <div id="btn-inv-mobile" aria-label="Inventaire" title="Inventaire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6V4q0-2 4-2t4 2v2M5 10q0-5 7-5t7 5v10q0 2-2 2H7q-2 0-2-2ZM8 20v-6h8v6M9 10h6M2 12v6M22 12v6"/></svg></div>
+  <div id="btn-map" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6 9 3l6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15M15 6v15"/></svg></div>
+  <button id="btn-settings-hud" aria-label="Paramètres" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+
   <div id="hud-edit-overlay"></div>
   <div id="hud-edit-bar">
     <span style="color:#ffff88;font-size:11px;font-family:monospace;">✥ ÉDITION HUD</span>
@@ -331,7 +336,7 @@
 
   <!-- Hint contrôles desktop -->
 
-  <div id="controls-hint">ZQSD/WASD &middot; Shift: Courir &middot; Clic droit maintenu: Cam&eacute;ra &middot; Clic G: D&eacute;truire &middot; F: Placer &middot; E: Inventaire</div>
+  <div id="controls-hint">H · Infos &nbsp; ZQSD/WASD &middot; Shift: Courir &middot; Clic droit maintenu: Cam&eacute;ra &middot; Clic G: D&eacute;truire &middot; F: Placer &middot; E: Inventaire</div>
 
   <!-- Vidéo d'intro : Nouvelle partie uniquement, non zappable -->
   <div id="intro-overlay" aria-hidden="true">
@@ -413,12 +418,12 @@
 <script src="js/core.js?v=intro1"></script>
 <script src="js/textures.js?v=relief1"></script>
 <script src="js/world.js?v=detail1"></script>
-<script src="js/player.js?v=guide1"></script>
+<script src="js/player.js?v=field1"></script>
 <script src="js/item-icons.js?v=art1"></script>
 <script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js?v=coop1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=coop1"></script>
+<script src="js/gameplay.js?v=field1"></script>
 <script src="js/save.js?v=coop1"></script>
 <script src="js/systems.js?v=guide1"></script>
 <script src="js/audio.js?v=menu-music1"></script>

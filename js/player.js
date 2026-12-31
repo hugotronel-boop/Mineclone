@@ -18,45 +18,66 @@ var player={
   fallVelPeak:0,wasOnGround:false
 };
 
-// ── Dessin des 5 jauges ────────────────────────────────────
-function drawRow(rowId,className,val,max,fullEmoji,halfEmoji,emptyEmoji){
-  var row=document.getElementById(rowId);if(!row)return;row.innerHTML='';
-  var slots=Math.ceil(max/2);
-  for(var i=0;i<slots;i++){
-    var v=val-i*2,el=document.createElement('div');el.className=className;
-    if(v>=2)el.textContent=fullEmoji;
-    else if(v===1)el.textContent=halfEmoji;
-    else{el.textContent=emptyEmoji;el.classList.add('empty');}
-    row.appendChild(el);
-  }
+// The same meters serve the compact HUD and the expanded readout.
+const fieldHud=document.getElementById('field-hud');
+const vitalsToggle=document.getElementById('vitals-toggle');
+const vitalRows={};
+function paintVital(id,value,max,visible,warning=false){
+  const row=vitalRows[id]||(vitalRows[id]=document.getElementById(id+'-row'));
+  const pct=Math.max(0,Math.min(100,Math.round(100*value/max)));
+  const state=pct+':'+visible+':'+warning;
+  if(row._meterState===state)return;
+  row._meterState=state;
+  row.style.setProperty('--level',pct+'%');
+  row.classList.toggle('relevant',visible);
+  row.classList.toggle('danger',warning);
+  row.setAttribute('aria-valuenow',String(pct));
+  const readout=id==='temp'?(value<=4?'Froid':value>=12?'Chaud':'Stable'):pct+' %';
+  row.querySelector('b').textContent=readout;
+  row.setAttribute('aria-valuetext',readout);
 }
-function drawHearts(){drawRow('hearts-row','heart',player.hp,player.maxHp,'❤️','🩷','🖤');}
-function drawFood(){drawRow('food-row','food-icon',player.food,player.maxFood,'🍖','🍖','🍖');}
-function drawThirst(){drawRow('thirst-row','thirst-icon',player.thirst,player.maxThirst,'💧','💧','💧');}
-function drawStamina(){drawRow('stamina-row','stamina-icon',player.stamina,player.maxStamina,'⚡','⚡','⚡');}
-function drawTemp(){
-  var row=document.getElementById('temp-row');if(!row)return;row.innerHTML='';
-  var slots=Math.ceil(player.maxTemp/2);
-  for(var i=0;i<slots;i++){
-    var v=player.temp-i*2,el=document.createElement('div');el.className='temp-icon';
-    // Froid (bleu) si temp basse, normal (blanc) si ok, chaud (rouge) si temp haute
-    if(v>=2){
-      if(player.temp>=12)el.textContent='🌡';       // trop chaud
-      else if(player.temp<=4)el.textContent='🧊';   // trop froid
-      else el.textContent='🌡';
-    } else if(v===1){el.textContent='🌡';}
-    else{el.textContent='🌡';el.classList.add('empty');}
-    row.appendChild(el);
+function drawAir(){
+  const p=player;
+  const underwater=p.air<p.maxAir||!!(gameStarted&&typeof isInWater==='function'&&isInWater(p.pos.x,p.pos.y-.15,p.pos.z));
+  paintVital('air',p.air,p.maxAir,underwater,p.air<=p.maxAir*.25);
+  // Cold can drain stamina independently of the usual regeneration ticks.
+  paintVital('stamina',p.stamina,p.maxStamina,p.stamina<p.maxStamina,p.stamina<=3);
+  const warning=(player_bleeding>0?1:0)|(player_poisoned>0?2:0)|(player_sick>0?4:0);
+  if(fieldHud._warning!==warning){
+    fieldHud._warning=warning;
+    document.getElementById('vital-warning').textContent=[
+      warning&1?'Saignement':'',warning&2?'Poison':'',warning&4?'Maladie':''
+    ].filter(Boolean).join(' · ');
   }
 }
 function updateBars(){
-  drawHearts();drawFood();drawThirst();drawStamina();drawAir();drawTemp();
-  // Créatif : faim/soif/endurance/température masquées (cœurs et air gardés)
-  var hide=(typeof isCreative==='function'&&isCreative())?'none':'';
-  ['food-row','thirst-row','stamina-row','temp-row'].forEach(function(id){
-    var el=document.getElementById(id);if(el)el.style.display=hide;
-  });
+  const p=player;
+  fieldHud.classList.toggle('creative',isCreative());
+  paintVital('hearts',p.hp,p.maxHp,true,p.hp<=4);
+  paintVital('food',p.food,p.maxFood,p.food<=p.maxFood*.4,p.food<=2);
+  paintVital('thirst',p.thirst,p.maxThirst,p.thirst<=p.maxThirst*.4,p.thirst<=2);
+  paintVital('temp',p.temp,p.maxTemp,p.temp<=4||p.temp>=12,p.temp<=2||p.temp>=12);
+  drawAir();
 }
+function showFieldDetails(open){
+  document.body.classList.toggle('hud-details',open);
+  vitalsToggle.setAttribute('aria-expanded',String(open));
+  if(open)updateBars();
+}
+function toggleFieldDetails(){
+  if(gameStarted&&!HUD_EDIT_MODE&&!optionsPanel.open&&!invOpen)
+    showFieldDetails(!document.body.classList.contains('hud-details'));
+}
+vitalsToggle.addEventListener('click',toggleFieldDetails);
+document.addEventListener('keydown',e=>{
+  if(e.code==='KeyH'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)toggleFieldDetails();
+});
+document.addEventListener('pointerdown',e=>{
+  if(document.body.classList.contains('hud-details')&&!e.target.closest?.('#field-hud,#block-arrows'))
+    showFieldDetails(false);
+},true);
+document.getElementById('btn-hud-edit').addEventListener('pointerdown',()=>showFieldDetails(false));
+
 // ── Mode de jeu Survie / Créatif ───────────────────────────
 function syncModeButtons(){
   var crea=(typeof isCreative==='function'&&isCreative());
@@ -85,14 +106,6 @@ function setGameMode(mode){
   }
   syncModeButtons();updateBars();
 }
-function drawAir(){
-  var row=document.getElementById('air-row');if(!row)return;
-  var headW=typeof isInWater==='function'&&isInWater(player.pos.x,player.pos.y-0.15,player.pos.z);
-  if(!headW&&player.air>=player.maxAir){row.classList.add('hidden');row.innerHTML='';return;}
-  row.classList.remove('hidden');
-  drawRow('air-row','air-icon',player.air,player.maxAir,'🫧','💧','·');
-}
-
 function hurtPlayer(dmg,cause,attacker){if(dmg>0)if(typeof playSoundHurt==='function')playSoundHurt();
   if(false)return;
   player.hp=Math.max(0,player.hp-dmg);updateBars();
