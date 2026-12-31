@@ -778,7 +778,9 @@ function updateViewmodel(dt){
 function updateFlames(){
   if(typeof chunkMeshes==='undefined')return;
   var t=performance.now()*0.001;
+  Airwreck.crackling=false;
   chunkMeshes.forEach(function(g){
+    if(g.userData?.burns)for(const fx of g.userData.burns)Airwreck.animateFire(fx,t);
     var arr=g.userData&&g.userData.flames;
     if(!arr)return;
     for(var i=0;i<arr.length;i++){

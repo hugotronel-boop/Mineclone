@@ -2249,6 +2249,7 @@ function buildMesh(cx,cz,refreshOnly){
   }
   var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.chunkSize=CS;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
   group.userData.bounds={x:ox+CS/2,z:oz+CS/2,y:maxY/2,r:CS/2+5,h:maxY/2+5};
+  Airwreck.attach(data,group);
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;

@@ -557,7 +557,7 @@ function updateAudio(dt){
     var bl=getBlock(pxF+fx,pyF+fy,pzF+fz);
     if(bl===B_CAMPFIRE||bl===B_GRILL)nf=true;
   }
-  updateFireSound(nf);
+  updateFireSound(nf||Airwreck.crackling);
 
   // Musique d'ambiance (pistes MP3)
   updateMusic(dt);
