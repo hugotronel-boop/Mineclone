@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=menu1">
+<link rel="stylesheet" href="css/style.css?v=gold1">
 
 </head>
 <body>
@@ -386,20 +386,28 @@
     <video id="menu-bg-video" autoplay muted loop playsinline webkit-playsinline preload="auto" poster="video/menu-poster.jpg" disablepictureinpicture aria-hidden="true">
       <source src="video/menu.mp4" type="video/mp4">
     </video>
-    <div id="menu-bg-shade" aria-hidden="true"></div>
     <div id="overlay-content">
-      <h1>MINECLONE</h1>
-      <div id="overlay-tagline">Survivre. Ou mourir.</div>
-      <div id="overlay-build">v83 · Hautes cimes</div>
-      <select id="world-slot" aria-label="Monde à ouvrir" style="display:none;width:min(320px,86vw);padding:10px;font-size:16px;background:#172b23;color:#f4edd9;border:1px solid #809473">
+      <h1><img src="images/titre.png" alt="MINECLONE" draggable="false"></h1>
+      <nav id="menu-actions" aria-label="Menu principal">
+        <button type="button" id="startBtn"><img src="images/nouvelle.png" alt="Nouvelle partie"></button>
+        <button type="button" id="multiBtn" aria-haspopup="dialog"><img src="images/multi.png" alt="Multijoueur"></button>
+        <button type="button" id="btn-settings-open"><img src="images/options.png" alt="Paramètres"></button>
+      </nav>
+      <details id="menu-saves" hidden>
+        <summary>Mes parties</summary>
+        <select id="world-slot" aria-label="Monde à ouvrir">
         <option value="arch">Archipel · Hautes cimes</option>
         <option id="slot-low" value="low">Archipel · Ancien relief</option>
         <option id="slot-classic" value="classic">Îles classiques</option>
-      </select>
-      <button type="button" id="continueBtn" onclick="window.continueGame&&window.continueGame()">Continuer</button>
-      <button type="button" id="startBtn">Nouvelle partie</button>
-      <button type="button" id="btn-settings-open" onclick="if(typeof openSettings==='function')openSettings();">Parametres</button>
-      <button type="button" id="deleteSaveMenuBtn">Supprimer la sauvegarde</button>
+        </select>
+        <button type="button" id="continueBtn">Continuer</button>
+        <button type="button" id="deleteSaveMenuBtn">Supprimer la sauvegarde</button>
+      </details>
+      <dialog id="multi-info" aria-labelledby="multi-heading" style="pointer-events:auto">
+        <strong id="multi-heading">Multijoueur</strong>
+        <p>Bientôt disponible</p>
+        <form method="dialog"><button>Retour</button></form>
+      </dialog>
     </div>
     <div id="delete-confirm-modal">
       <div class="ov-modal">
@@ -422,7 +430,7 @@
 <script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js?v=crea1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=menu1"></script>
+<script src="js/gameplay.js?v=gold1"></script>
 <script src="js/save.js?v=crea1"></script>
 <script src="js/systems.js"></script>
 <script src="js/audio.js?v=intro1"></script>

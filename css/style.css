@@ -309,115 +309,57 @@ font-weight: bold;
   pointer-events: none;
   z-index: 0;
 }
-/* Voile léger côté droit pour la lisibilité des boutons, scène dégagée à gauche */
-#menu-bg-shade {
-  position: absolute; inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    linear-gradient(to left, rgba(4,10,8,0.55) 0%, rgba(4,10,8,0.18) 42%, transparent 65%),
-    linear-gradient(to top, rgba(4,10,8,0.35) 0%, transparent 40%);
-}
 #overlay-content {
-  position: relative; z-index: 10;
-  display: flex; flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px;
-  pointer-events: auto;
-  /* Bloc titre + boutons à droite, centré verticalement */
-  margin-left: auto;
-  margin-right: clamp(8px, 5vw, 80px);
+  position:absolute; inset:0; z-index:10;
+  pointer-events:none;
+  --menu-right:max(3.71vw, env(safe-area-inset-right));
 }
-#overlay h1 {
-  font-size: clamp(34px, 6vw, 56px);
-  font-weight: 900;
-  letter-spacing: 6px;
-  color: #c8e890;
-  margin: 0 0 8px;
-  text-transform: uppercase;
-  text-shadow: 0 2px 12px #000, 0 0 24px rgba(0,0,0,0.65);
+#overlay-content h1 {
+  position:absolute; margin:0; top:9.25%; left:48.15%;
+  transform:translateX(-50%); width:min(46.77vw,97vh); line-height:0;
 }
-#overlay-build{color:#c2d4a8;font-size:10px;letter-spacing:2px;margin:-4px 0 8px;text-shadow:0 1px 6px #000;}
-#overlay-tagline {
-  color: rgba(205,232,165,0.95);
-  font-size: 13px;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  margin-bottom: 22px;
-  text-shadow: 0 1px 8px #000;
+#overlay-content img { display:block; width:100%; pointer-events:none; }
+#menu-actions {
+  position:absolute; right:var(--menu-right); top:68.86%;
+  transform:translateY(-50%);
+  width:clamp(min(205px,46vw),27.27vw,52vh);
+  pointer-events:auto;
 }
-/* Paysage bas (téléphone) : bloc compact pour que tout tienne */
-@media (max-height: 450px) {
-  #overlay-content { gap: 7px; padding: 12px 24px; }
-  #overlay h1 { font-size: 40px; margin-bottom: 2px; }
-  #overlay-tagline { font-size: 11px; margin-bottom: 8px; }
-  #overlay-build { margin-bottom: 2px; }
-  #startBtn, #continueBtn { min-height: 44px; padding: 9px 24px; }
-  #btn-settings-open { min-height: 38px; }
-  #deleteSaveMenuBtn { min-height: 34px; }
+#menu-actions button {
+  display:block; width:100%; border:0; padding:0; background:none;
+  min-height:min(44px,14vh); cursor:pointer; touch-action:manipulation;
+  transition:filter .15s,transform .15s;
 }
-/* Portrait : bloc centré en bas, personnage gardé dans le recadrage */
-@media (max-aspect-ratio: 3/4) {
-  #menu-bg-video { object-position: 6% center; }
-  #overlay { background-position: 6% center; }
-  #menu-bg-shade {
-    background: linear-gradient(to top, rgba(4,10,8,0.62) 0%, rgba(4,10,8,0.15) 55%, transparent 75%);
-  }
-  #overlay-content {
-    margin-left: auto;
-    margin-right: auto;
-    margin-top: auto;
-    padding-bottom: 6vh;
-  }
+#menu-actions button:hover, #menu-actions button:focus-visible {filter:brightness(1.2)}
+#menu-actions button:active {transform:scale(.97)}
+#menu-actions button:focus-visible {outline:2px solid #ffdc8a}
+#menu-saves {
+  pointer-events:auto; position:absolute; z-index:2;
+  left:max(14px, env(safe-area-inset-left)); top:max(12px, env(safe-area-inset-top));
+  max-width:min(86vw,305px); background:#10171afb; color:#ffe9bb;
+  border:1px solid #b48b52; border-radius:4px;
+  font: bold 15px system-ui;
 }
-#startBtn, #continueBtn, #btn-settings-open, #deleteSaveMenuBtn {
-  display: block;
-  position: relative;
-  z-index: 2;
-  pointer-events: auto !important;
-  width: min(320px, 86vw);
-  min-height: 52px;
-  padding: 14px 24px;
-  font-size: 15px;
-  font-family: 'Courier New', monospace;
-  font-weight: bold;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  cursor: pointer;
-  touch-action: manipulation;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: rgba(200,255,100,.35);
-  border-radius: 2px;
+#menu-saves summary {cursor:pointer;padding:11px 15px}
+#menu-saves[open] {width:min(86vw,305px)}
+#menu-saves button, #world-slot {
+  display:none; cursor:pointer; width:calc(100% - 20px); margin:0 10px 10px;
+  padding:10px; font:inherit; background:#262524; color:#fff1d2;
+  border:1px solid #a48a61; border-radius:3px;
 }
-#startBtn {
-  background: #6a2a12;
-  color: #ffe8d8;
-  border: 2px solid #e87050;
+#menu-saves #deleteSaveMenuBtn {font-size:13px;color:#ffb7a9;border-color:#79514b}
+#multi-info {
+  margin:auto; padding:22px; background:#10171a; color:#ffe9bb;
+  border:1px solid #b48b52; text-align:center; font:16px system-ui;
 }
-#continueBtn {
-  display: none;
-  background: #1a3a18;
-  color: #d8f8d0;
-  border: 2px solid #70d070;
-}
-#btn-settings-open {
-  background: rgba(8,18,12,0.5);
-  color: #c4dcb0;
-  text-shadow: 0 1px 6px #000;
-  border: 1px solid rgba(120,160,100,0.5);
-  min-height: 44px;
-  font-size: 12px;
-}
-#deleteSaveMenuBtn {
-  display: none;
-  background: rgba(8,18,12,0.5);
-  color: rgba(240,140,125,0.95);
-  text-shadow: 0 1px 6px #000;
-  border: 1px solid rgba(200,80,80,0.35);
-  min-height: 40px;
-  font-size: 11px;
-  letter-spacing: 2px;
+#multi-info::backdrop {background:#0009}
+#multi-info p {margin:10px 0 18px}
+#multi-info button {padding:10px 30px;background:#31291e;border:1px solid #ad8b54;color:inherit;cursor:pointer}
+@media (max-aspect-ratio: 1/1) {
+  #menu-bg-video {object-position:6% center}
+  #overlay {background-position:6% center}
+  #overlay-content h1 {left:50%;width:89vw;top:max(14%,60px)}
+  #menu-actions {width:min(76vw,59vh,430px);right:4%;top:52%}
 }
 
 #delete-confirm-modal {

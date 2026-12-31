@@ -1239,7 +1239,7 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 // Mode de jeu : switch Survie/Créatif dans les paramètres (setGameMode, player.js)
 // ── Events paramètres ───────────────────────────────────────
 (function(){
-  var bso=document.getElementById('btn-settings-open');if(bso)bso.addEventListener('pointerdown',function(e){e.stopPropagation();openSettings();});
+  var bso=document.getElementById('btn-settings-open');if(bso)bso.addEventListener('click',function(e){e.stopPropagation();openSettings();});
   var bsc=document.getElementById('btn-settings-close');if(bsc)bsc.addEventListener('pointerdown',function(e){e.stopPropagation();closeSettings();});
   var bsh=document.getElementById('btn-settings-hud');if(bsh)bsh.addEventListener('pointerdown',function(e){e.stopPropagation();openSettings();});
   var bms=document.getElementById('s-mode-survival');if(bms)bms.addEventListener('pointerdown',function(e){e.stopPropagation();setGameMode('survival');});
@@ -1292,26 +1292,19 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 
 function refreshMenuButtons(){
   const picker=document.getElementById('world-slot');
-  const classic=hasSave(CLASSIC_SAVE),low=hasSave(LOW_SAVE);
-  document.getElementById('slot-classic').hidden=!classic;
-  document.getElementById('slot-low').hidden=!low;
-  picker.style.display=classic||low?'block':'none';
-  if((!classic&&picker.value==='classic')||(!low&&picker.value==='low'))picker.value='arch';
+  const available={arch:hasSave(ARCH_SAVE),low:hasSave(LOW_SAVE),classic:hasSave(CLASSIC_SAVE)};
+  const slots=Object.keys(available).filter(key=>available[key]);
+  const saves=document.getElementById('menu-saves');
+  saves.hidden=!slots.length;
+  if(saves.hidden)saves.open=false;
+  for(const opt of picker.options)opt.hidden=opt.disabled=!available[opt.value];
+  if(!available[picker.value])picker.value=slots[0]||'arch';
+  picker.style.display=slots.length>1?'block':'none';
   SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:picker.value==='low'?LOW_SAVE:ARCH_SAVE;
   archipelago=SAVE_KEY!==CLASSIC_SAVE;
   highlands=SAVE_KEY===ARCH_SAVE;
-  var hasSv=hasSave();
-  var cb=document.getElementById('continueBtn');
-  var sb=document.getElementById('startBtn');
-  var db=document.getElementById('deleteSaveMenuBtn');
-  var set=document.getElementById('btn-settings-open');
-  if(cb)cb.style.display=hasSv?'block':'none';
-  if(sb){
-    sb.style.display=highlands?'block':'none';
-    sb.textContent=hasSv?'Nouvelle partie (écrase cet archipel)':'Nouvelle partie · Hautes cimes';
-  }
-  if(set)set.style.display='block';
-  if(db)db.style.display=hasSv?'block':'none';
+  document.getElementById('continueBtn').style.display=slots.length?'block':'none';
+  document.getElementById('deleteSaveMenuBtn').style.display=slots.length?'block':'none';
 }
 
 function initTitleArt(){
@@ -1619,19 +1612,15 @@ function bindMenuBtn(id,fn){
   el.addEventListener('click',go);
   el.addEventListener('pointerup',go);
 }
-bindMenuBtn('startBtn', function(e){ window.startGame(e); });
-bindMenuBtn('continueBtn', function(e){ window.continueGame(e); });
-(function(){
-  function wire(){
-    var b=document.getElementById('startBtn');
-    if(!b||b._wired)return;
-    b._wired=1;
-    b.addEventListener('click', window.startGame);
-    b.addEventListener('touchend', window.startGame, {passive:false});
-  }
-  wire();
-  window.addEventListener('load', wire);
-})();
+// Une seule activation par clic, tap ou touche Entrée.
+document.getElementById('startBtn').addEventListener('click',function(e){
+  if(hasSave(ARCH_SAVE)&&!confirm('Remplacer la sauvegarde Hautes cimes par une nouvelle partie ?'))return;
+  window.startGame(e);
+});
+document.getElementById('continueBtn').addEventListener('click',window.continueGame);
+document.getElementById('multiBtn').addEventListener('click',function(){
+  document.getElementById('multi-info').showModal();
+});
 document.getElementById('canvas').addEventListener('click',function(){if(!gameStarted||invOpen||isMobile)return;if(mouseLocked)return;document.getElementById('canvas').requestPointerLock();});
 document.addEventListener('pointerlockerror',function(){setTracking(true);});
 var _sb=document.getElementById('saveBtn');
