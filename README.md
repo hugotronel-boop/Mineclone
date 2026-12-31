@@ -58,8 +58,15 @@ Priorité : camp > nuit > calme. L'ambiance camp s'active à moins de
 au-delà de 38 blocs (hystérésis anti-bascule en bordure). Dans chaque
 ambiance, les deux pistes s'enchaînent en alternance ; tout changement
 d'ambiance ou de piste se fait en fondu enchaîné de 3 secondes. La
-musique se met en pause au retour au menu et quand l'onglet est caché,
-puis reprend où elle en était.
+musique se met en pause quand l'onglet est caché, puis reprend où elle
+en était.
+
+Sur la page d'accueil, les deux pistes **Calme** tournent aussi en
+rotation, dès le premier toucher sur l'écran d'accueil (le son ne peut
+pas démarrer avant un geste sur iPhone/navigateur ; aucun bouton son
+supplémentaire). Elle s'arrête dès qu'on lance une partie : sans
+chevauchement avec la vidéo d'intro en nouvelle partie, et en enchaînant
+sur la musique de partie en Continuer.
 
 ## Vidéo d'intro
 

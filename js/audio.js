@@ -210,6 +210,9 @@ function updateFireSound(nearFire){
 //  camp = village cannibale ou camp de grotte proche.
 //  Priorité : camp > nuit > calme. Deux pistes par ambiance,
 //  jouées en alternance, fondu enchaîné à chaque bascule.
+//  Page d'accueil : les deux pistes calme tournent aussi au menu,
+//  dès le premier geste sur l'accueil (autoplay sonore interdit
+//  avant), et s'arrêtent au lancement d'une partie.
 // ════════════════════════════════════════════════════════
 var MUSIC_TRACKS={
   calme:['audio/calme1.mp3','audio/calme2.mp3'],
@@ -226,7 +229,9 @@ var _musicAmbiance=null;     // ambiance en cours : 'calme' | 'nuit' | 'camp'
 var _musicTrackIdx={calme:0,nuit:0,camp:0}; // alternance mémorisée par ambiance
 var _musicInCamp=false;
 var _musicFade=null;         // {elIn, elOut, start, dur}
-var _musicWanted=false;      // musique souhaitée (partie en cours, onglet visible)
+var _musicWanted=false;      // musique souhaitée (menu déverrouillé ou partie, onglet visible)
+var _menuMusicUnlocked=false; // premier geste sur l'accueil (hors Nouvelle partie/Continuer)
+var _musicErrCount=0;        // échecs de piste consécutifs (anti-boucle d'erreurs)
 
 function _musicTargetVol(){
   var v=(typeof SETTINGS!=='undefined'&&SETTINGS.volume!=null)?SETTINGS.volume:80;
@@ -237,7 +242,11 @@ function _musicEl(i){
     var a=new Audio();
     a.preload='auto'; // src posé seulement au moment de jouer : chargement paresseux
     a.volume=0;
-    (function(idx){a.addEventListener('ended',function(){_musicOnEnded(idx);});})(i);
+    (function(idx){
+      a.addEventListener('ended',function(){_musicOnEnded(idx);});
+      a.addEventListener('playing',function(){_musicErrCount=0;});
+      a.addEventListener('error',function(){_musicOnError(idx);});
+    })(i);
     _musicEls[i]=a;
   }
   return _musicEls[i];
@@ -292,19 +301,76 @@ function _musicOnEnded(i){
   _musicTrackIdx[_musicAmbiance]=(_musicTrackIdx[_musicAmbiance]+1)%2;
   if(_musicWanted)_musicPlay(_musicAmbiance);
 }
+function _musicOnError(i){
+  // Piste illisible : passer à l'autre piste de l'ambiance, sans bloquer.
+  // Deux échecs d'affilée = silence propre (pas de boucle de requêtes).
+  if(i!==_musicCur||!_musicAmbiance||!_musicWanted)return;
+  _musicErrCount++;
+  if(_musicErrCount>=2){_musicFade=null;return;}
+  _musicTrackIdx[_musicAmbiance]=(_musicTrackIdx[_musicAmbiance]+1)%2;
+  _musicPlay(_musicAmbiance);
+}
+// ── Musique de la page d'accueil ────────────────────────────────
+// Même lecteur que les ambiances de partie, ambiance forcée « calme » :
+// rotation calme1/calme2, fondu 3 s, volume du jeu. Le son ne peut pas
+// démarrer avant un geste (iOS/navigateurs) : premier tap/toucher/clavier
+// sur l'accueil, sauf Nouvelle partie/Continuer qui lancent la partie
+// (pas de démarrage puis coupure). L'arrêt au lancement est assuré par
+// _musicTick : intro en cours = pause immédiate, sans chevauchement.
+function _menuOverlayVisible(){
+  var ov=document.getElementById('overlay');
+  return !!ov&&ov.style.display!=='none';
+}
+function _menuMusicWanted(){
+  return _menuMusicUnlocked
+    &&(typeof gameStarted==='undefined'||!gameStarted)
+    &&(typeof introPlaying==='undefined'||!introPlaying)
+    &&!document.hidden
+    &&_menuOverlayVisible();
+}
+function _unlockMenuMusic(e){
+  if(_menuMusicUnlocked)return;
+  if(typeof gameStarted!=='undefined'&&gameStarted)return;
+  if(typeof introPlaying!=='undefined'&&introPlaying)return;
+  if(!_menuOverlayVisible())return;
+  var t=e&&e.target;
+  if(t&&t.closest&&t.closest('#startBtn,#continueBtn'))return;
+  _menuMusicUnlocked=true;
+  if(!_audioInitialized){
+    initAudio();
+    if(_ac){playWindLoop();_audioInitialized=true;}
+  }
+  // play() dans le geste même : autorisation autoplay sonore iOS.
+  _musicTick();
+}
+document.addEventListener('pointerdown',_unlockMenuMusic,{passive:true});
+document.addEventListener('keydown',_unlockMenuMusic);
+// Volume suivi en direct depuis le curseur des paramètres (menu ou partie) :
+// le bouton Appliquer reste celui qui sauvegarde le réglage.
+(function(){
+  var sv=document.getElementById('s-volume');
+  if(sv)sv.addEventListener('input',function(){
+    if(typeof SETTINGS!=='undefined')SETTINGS.volume=parseInt(sv.value,10);
+  });
+})();
 function _musicTick(){
-  var wanted=(typeof gameStarted!=='undefined'&&gameStarted)
+  var inGame=(typeof gameStarted!=='undefined'&&gameStarted)
              &&(typeof introPlaying==='undefined'||!introPlaying)
              &&(typeof _audioInitialized!=='undefined'&&_audioInitialized)
              &&!document.hidden;
+  var inMenu=_menuMusicWanted();
+  var wanted=inGame||inMenu;
   _musicWanted=wanted;
   if(!wanted){
-    // Menu, mort ou onglet caché : pause (reprise propre au retour en partie)
+    // Intro, mort, onglet caché ou menu pas encore déverrouillé : pause
+    // immédiate (aucun chevauchement avec l'intro), reprise propre ensuite.
     for(var i=0;i<2;i++)if(_musicEls[i]&&!_musicEls[i].paused)_musicEls[i].pause();
     _musicFade=null;
     return;
   }
-  var amb=_musicAmbianceTarget();
+  // Au menu : ambiance calme forcée. Continuer un jour calme enchaîne donc
+  // sans coupure sur la même piste, qui devient la musique de partie.
+  var amb=inMenu?'calme':_musicAmbianceTarget();
   var cur=_musicEls[_musicCur];
   if(amb!==_musicAmbiance||!cur||!cur.src||(cur.paused&&!_musicFade)){
     var wantSrc=MUSIC_TRACKS[amb][_musicTrackIdx[amb]%2];
