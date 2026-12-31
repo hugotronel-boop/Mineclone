@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=intro1">
+<link rel="stylesheet" href="css/style.css?v=menu1">
 
 </head>
 <body>
@@ -381,9 +381,13 @@
     <video id="intro-video" preload="none" playsinline webkit-playsinline disablepictureinpicture></video>
   </div>
 
-  <!-- Écran titre -->
+  <!-- Écran titre : vidéo de fond en boucle, boutons à droite centrés -->
   <div id="overlay">
-    <div id="overlay-content" style="margin-block:auto">
+    <video id="menu-bg-video" autoplay muted loop playsinline webkit-playsinline preload="auto" poster="video/menu-poster.jpg" disablepictureinpicture aria-hidden="true">
+      <source src="video/menu.mp4" type="video/mp4">
+    </video>
+    <div id="menu-bg-shade" aria-hidden="true"></div>
+    <div id="overlay-content">
       <h1>MINECLONE</h1>
       <div id="overlay-tagline">Survivre. Ou mourir.</div>
       <div id="overlay-build">v83 · Hautes cimes</div>
@@ -418,7 +422,7 @@
 <script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js?v=crea1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=intro1"></script>
+<script src="js/gameplay.js?v=menu1"></script>
 <script src="js/save.js?v=crea1"></script>
 <script src="js/systems.js"></script>
 <script src="js/audio.js?v=intro1"></script>

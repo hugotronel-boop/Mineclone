@@ -1441,6 +1441,7 @@ window.addEventListener("load",function(){
 })();
 
 function hideOverlayAndBoot(loadSave){
+  pauseMenuBg();
   if(gameStarted){
     var ov0=document.getElementById('overlay');
     if(ov0)ov0.style.display='none';
@@ -1486,9 +1487,32 @@ function hideOverlayAndBoot(loadSave){
     gameStarted=false;
     if(ov){ov.style.display='flex';ov.style.pointerEvents='auto';}
     if(document.body)document.body.classList.remove('ingame');
+    playMenuBg();
     throw err;
   }
 }
+// ── Fond vidéo du menu : boucle muette derrière les boutons ──
+// En pause dès que la partie (ou l'intro) démarre et quand l'onglet est
+// caché ; reprise au retour au menu. Si la vidéo échoue, le poster en
+// fond CSS garde le menu utilisable.
+function pauseMenuBg(){
+  var v=document.getElementById('menu-bg-video');
+  if(v){try{v.pause();}catch(e){}}
+}
+function playMenuBg(){
+  var v=document.getElementById('menu-bg-video');
+  if(!v||gameStarted||introPlaying||document.hidden)return;
+  v.muted=true;
+  var p=null;
+  try{p=v.play();}catch(e){p=null;}
+  if(p&&p.catch)p.catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden)pauseMenuBg();
+  else playMenuBg();
+});
+window.addEventListener('load',playMenuBg);
+
 // ── Vidéo d'intro : Nouvelle partie uniquement, non zappable ──
 // Le monde se génère derrière, gameplay et musique en pause (introPlaying,
 // voir animate() dans ui.js et _musicTick() dans audio.js). Filet

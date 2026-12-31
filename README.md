@@ -71,6 +71,15 @@ génère derrière, gameplay et musique en pause ; à la fin de la vidéo, la
 partie démarre et la musique d'ambiance prend le relais. Si la vidéo
 échoue à se charger, la partie démarre quand même.
 
+## Fond vidéo du menu
+
+La page d'accueil affiche `video/menu.mp4` (9 s, 1280×720, H.264 sans
+audio, ~1,9 Mo) en plein écran, en boucle et en muet, derrière le titre
+et les boutons placés à droite et centrés verticalement. Le poster
+`video/menu-poster.jpg` s'affiche instantanément et sert de repli si la
+vidéo échoue. Le fond se met en pause quand la partie ou l'intro
+démarre, et quand l'onglet est caché.
+
 ## Fidélité au code d'origine
 
 - Aucune ligne de code modifiée. En remettant les morceaux bout à bout (et la
