@@ -937,7 +937,7 @@ const blockActions=new Map([
 function fieldIcon(node,symbol,title){
   if(node.dataset.symbol!==symbol){
     node.dataset.symbol=symbol;
-    node.querySelector('use').setAttribute('href','#glyph-'+symbol);
+    node.querySelector('.hud-icon').dataset.icon=symbol;
   }
   if(node.title!==title){node.title=title;node.setAttribute('aria-label',title);}
 }

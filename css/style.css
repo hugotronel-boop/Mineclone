@@ -2476,13 +2476,52 @@ body.ingame #field-hud{display:block}
 #survival-bars .vital{display:none;align-items:center;gap:7px;min-height:17px}
 #survival-bars .vital.relevant,.hud-details #survival-bars .vital{display:flex}
 #field-hud.creative #survival-bars .vital:not(#hearts-row):not(#air-row){display:none}
-#survival-bars .vital svg{flex:none;width:16px;height:16px;color:var(--ink);filter:none}
+/* Atlas transparent 6 × 6, avec marge autour de chaque illustration. */
+.hud-icon{display:inline-block;flex:none;width:25px;height:25px;vertical-align:middle;pointer-events:none;
+ background:url('../images/hud.png') no-repeat 0 0/600% 600%;filter:drop-shadow(0 1px 1px #0009)}
+#stealth-eye.vis-open .eye,#stealth-eye:not(.vis-open) .hud-icon{display:none}
+.hud-icon[data-icon="pack"]{background-position:0% 0%}
+.hud-icon[data-icon="map"]{background-position:20% 0%}
+.hud-icon[data-icon="settings"]{background-position:40% 0%}
+.hud-icon[data-icon="pick"]{background-position:60% 0%}
+.hud-icon[data-icon="jump"]{background-position:80% 0%}
+.hud-icon[data-icon="crouch"]{background-position:100% 0%}
+.hud-icon[data-icon="hand"]{background-position:0% 20%}
+.hud-icon[data-icon="hearts"]{background-position:20% 20%}
+.hud-icon[data-icon="air"]{background-position:40% 20%}
+.hud-icon[data-icon="stamina"]{background-position:60% 20%}
+.hud-icon[data-icon="temp"]{background-position:80% 20%}
+.hud-icon[data-icon="water"]{background-position:100% 20%}
+.hud-icon[data-icon="food"]{background-position:0% 40%}
+.hud-icon[data-icon="heal"]{background-position:20% 40%}
+.hud-icon[data-icon="filter"]{background-position:40% 40%}
+.hud-icon[data-icon="bow"]{background-position:60% 40%}
+.hud-icon[data-icon="sling"]{background-position:80% 40%}
+.hud-icon[data-icon="boat"]{background-position:100% 40%}
+.hud-icon[data-icon="sprout"]{background-position:0% 60%}
+.hud-icon[data-icon="fish"]{background-position:20% 60%}
+.hud-icon[data-icon="door"]{background-position:40% 60%}
+.hud-icon[data-icon="fire"]{background-position:60% 60%}
+.hud-icon[data-icon="sleep"]{background-position:80% 60%}
+.hud-icon[data-icon="block"]{background-position:100% 60%}
+.hud-icon[data-icon="chest"]{background-position:0% 80%}
+.hud-icon[data-icon="wear"]{background-position:20% 80%}
+.hud-icon[data-icon="lock"]{background-position:40% 80%}
+.hud-icon[data-icon="unlock"]{background-position:60% 80%}
+.hud-icon[data-icon="check"]{background-position:80% 80%}
+.hud-icon[data-icon="berry"]{background-position:100% 80%}
+.hud-icon[data-icon="mush"]{background-position:0% 100%}
+.hud-icon[data-icon="stone"]{background-position:20% 100%}
+.hud-icon[data-icon="arrow"]{background-position:40% 100%}
+.hud-icon[data-icon="prev"]{background-position:60% 100%}
+.hud-icon[data-icon="next"]{background-position:80% 100%}
+.hud-icon[data-icon="eye"]{background-position:100% 100%}
+#survival-bars .vital .hud-icon{width:18px;height:18px}
 #survival-bars .vital i{flex:1;height:5px;border-radius:3px;background:#ffffff30;overflow:hidden}
 #survival-bars .vital i:before{content:"";display:block;width:var(--level);height:100%;
  background:var(--ink);border-radius:3px;transition:width .15s linear}
 #survival-bars .vital span,#survival-bars .vital b{display:none}
 #hearts-row{--ink:#ff7164}
-#hearts-row svg,#stamina-row svg{fill:currentColor}
 #hearts-row:after{content:"";width:5px;height:5px;transform:translateY(-2px) rotate(45deg);
  border:solid var(--field-gold);border-width:0 1.5px 1.5px 0}
 #stamina-row{--ink:#f7d476}
@@ -2522,10 +2561,10 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
  #btn-map{right:var(--field-right)}
  #btn-settings-hud{right:calc(var(--field-right) + 50px)}
 }
-:is(#btn-inv-mobile,#btn-map,#btn-settings-hud,.action-btn) svg{display:block;width:22px;height:22px;pointer-events:none;margin:auto}
+:is(#btn-inv-mobile,#btn-map,#btn-settings-hud,.action-btn) .hud-icon{display:block;width:30px;height:30px;margin:auto}
 #action-btns .action-btn,.arrow-btn{color:#fff3d8;background:#0b1c21a6;
  border:1px solid #ffebbf80;box-shadow:inset 0 1px 5px #fff1,0 2px 5px #0003}
-#action-btns .action-btn svg{width:48%;height:48%}
+#action-btns .action-btn .hud-icon{width:68%;height:68%}
 #action-btns .action-btn:active,#action-btns #btn-crouch.on,#action-btns #btn-jump:active{
  background:#805f28dc;border-color:var(--field-gold)}
 #action-btns #btn-jump{background:#243c40bc;color:var(--field-gold)}
@@ -2585,7 +2624,6 @@ body.ingame{
  repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#15171977 calc(20% - 1px) 20%),
  linear-gradient(#fff5,transparent 45%,#0002),var(--ink);box-shadow:inset -1px 0 #fff7}
 #survival-bars #hearts-row i:before{background:linear-gradient(90deg,#b73533,#ff7162);box-shadow:inset 0 1px #ffb69e99,inset -2px 0 #ffd6b3}
-#hearts-row svg{filter:drop-shadow(0 0 4px #ff523955)}
 #field-hud #vital-warning:not(:empty){border-radius:3px;border-left:2px solid #ff8863;background:linear-gradient(90deg,#621919f2,#300d0dc7)}
 .hud-details #field-hud{background:linear-gradient(145deg,#14272bf7,#050c10fa);
  border-top:2px solid var(--field-gold);border-radius:5px}
@@ -2602,10 +2640,9 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock
  border:1px solid var(--field-edge);box-shadow:var(--rim);color:#fff4d9}
 #action-btns #btn-place{color:#ffdc95;border-color:#efc577b8;
  background:radial-gradient(ellipse at 42% 0%,#8d703fd9,#30281ad1 70%);box-shadow:var(--rim),inset 0 0 0 3px #241e19b8,inset 0 0 0 4px #ebc17755}
-#action-btns #btn-place svg{width:45%;height:45%}
 #action-btns #btn-place:active,#btn-lock.locked,#action-btns #btn-crouch.on{
  background:linear-gradient(135deg,#ffe4a3,#c49346);color:#1f2420;border-color:#fff1b7}
-#btn-lock svg{width:22px;height:22px;pointer-events:none}
+#btn-lock .hud-icon{width:26px;height:26px}
 #joystick-base{box-shadow:inset 0 0 16px #04131750,0 0 0 4px #020a0b24;border-color:#fff1c685}
 #joystick-base:before{content:"";position:absolute;inset:5px;border:1px dashed #fff4d454;border-radius:50%}
 #joystick-knob{background:radial-gradient(ellipse at 44% 15%,#fffcdebe,#edddbd77);
@@ -2639,11 +2676,9 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock
  position:static;transform:none;animation:none;border-radius:6px;border:1px solid #efcd857d;
  background:var(--field-panel);box-shadow:var(--rim);color:#fff4d8;font:650 12px system-ui}
 #field-actions .field-prompt{padding:0 12px;line-height:42px;text-shadow:0 1px 2px #0006;touch-action:manipulation}
-#field-actions .field-prompt svg{width:18px;height:18px;color:var(--field-gold);vertical-align:middle;margin-right:6px;pointer-events:none}
+#field-actions .field-prompt .hud-icon{width:25px;height:25px;margin-right:6px}
 #field-actions .field-prompt span{vertical-align:middle;pointer-events:none}
 #field-actions .field-prompt:active{border-color:#ffdd98;background:#604524;scale:.96}
-#field-actions #water-float-btn svg{color:#86dcff}
-#field-actions #cook-ready-btn svg{color:#b4ed9a}
 #field-actions #cook-progress-bar{width:120px;padding:7px 10px}
 #cook-progress-fill{height:3px;background:linear-gradient(90deg,#be863f,#ffdf94)}
 #cook-progress-label{font:600 11px system-ui;color:var(--field-gold);padding-top:5px}
@@ -2666,5 +2701,5 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock
  #field-actions:not([hidden]){flex-wrap:nowrap;width:calc(100vw - 290px);gap:4px}
  #field-actions .field-prompt{padding:0 10px}
  #field-actions .field-prompt span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- #field-actions .field-prompt svg{margin:0}
+ #field-actions .field-prompt .hud-icon{margin:0}
 }
