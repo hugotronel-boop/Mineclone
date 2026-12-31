@@ -24,6 +24,7 @@ window.Coop=(()=>{
       return result;
     }finally{clearTimeout(timeout);}
   }
+  let lobby=false,polling=false;
   function menu(){
     el('mc-code').value=format(_ls.get('mc_last_room',''));
     el('mc-nick').value=_ls.get('mc_nick','');
@@ -49,24 +50,64 @@ window.Coop=(()=>{
       if(_ls.get(profile,null)!==key)throw Error('STORAGE');
       _ls.set('mc_last_room',code);_ls.set('mc_nick',name);
       el('mc-code').value=format(code);
-      const cells=[...(world.cells||[])];
+      world.cells=world.cells||[];
       revision=world.after;
-      while(world.more){
-        const page=await rpc('sync');
-        cells.push(...(page.cells||[]));revision=page.after;world.more=page.more;
-      }
-      world.cells=cells;
+      lobby=true;
+      el('mc-form').hidden=true;el('mc-lobby').hidden=false;
+      el('mc-invite').textContent=format(code)+' · Copier';
+      el('mc-play').style.background='#855b23';
+      showLobby();
+    }catch(e){progress(explain(e));}
+    finally{busy=false;modal.querySelectorAll('button').forEach(b=>b.disabled=false);}
+  }
+  function showLobby(){
+    el('mc-list').textContent=world.players.length+'/8 · '+world.players.map(r=>r[1]).join(' · ');
+    progress(window.renderer&&window.camera?'Chacun peut entrer à son rythme.':'WebGL indisponible ici. Ouvre le jeu dans un navigateur compatible pour jouer en 3D.');
+  }
+  async function pollLobby(){
+    const session=auth;
+    const page=await rpc('sync');
+    if(!lobby||auth!==session)return;
+    world.cells.push(...(page.cells||[]));
+    revision=page.after;world.players=page.players;world.time=page.time;world.more=page.more;
+  }
+  setInterval(async()=>{
+    if(!lobby||polling||busy||document.hidden)return;
+    polling=true;
+    try{await pollLobby();if(lobby&&!busy)showLobby();}
+    catch(e){if(lobby)progress(explain(e));}
+    finally{polling=false;}
+  },4500);
+  modal.addEventListener('close',()=>{
+    if(!lobby)return;
+    lobby=false;
+    rpc('leave').catch(()=>{});
+    el('mc-form').hidden=false;el('mc-lobby').hidden=true;
+  });
+  modal.querySelector('form').addEventListener('submit',e=>{if(busy)e.preventDefault();});
+  el('mc-invite').onclick=async()=>{
+    try{await navigator.clipboard.writeText(format(auth.code));el('mc-invite').textContent=format(auth.code)+' · Copié !';}
+    catch{prompt('Code à partager',format(auth.code));}
+  };
+  el('mc-play').onclick=async()=>{
+    if(!lobby||busy)return;
+    if(!window.renderer||!window.camera)return showLobby();
+    busy=true;
+    progress('Chargement du monde…');
+    try{
+      while(polling)await new Promise(r=>setTimeout(r,60));
+      do{await pollLobby();}while(world.more);
+      lobby=false;
       active=true;
       hideOverlayAndBoot(false);
       modal.close();
       el('deleteSaveBtn').hidden=true;
       el('mc-session').hidden=false;
-      el('mc-copy').textContent=format(code)+' · Copier';
+      el('mc-copy').textContent=format(auth.code)+' · Copier';
       el('mc-online').hidden=false;
       el('s-mode-creative').disabled=el('s-mode-survival').disabled=true;
       document.querySelector('.opt-seed').hidden=true;
       updateRoster(world.players);
-      if(create){openSettings();el('mc-session').scrollIntoView({block:'nearest'});}
       connect();
     }catch(e){
       console.warn('Coop',e.message);
@@ -350,6 +391,7 @@ window.Coop=(()=>{
     else next=0;
   });
   window.addEventListener('pagehide',e=>{
+    if(lobby&&!e.persisted){rpc('leave',{},true).catch(()=>{});return;}
     if(!active||exiting||e.persisted||!gameStarted)return;
     rpc('leave',{save:snapshot(),cells:Array.from(edits).slice(0,128).map(cell)},true).catch(()=>{});
   });
