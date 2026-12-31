@@ -1501,22 +1501,11 @@ window.addEventListener("load",function(){
   });
 })();
 
-// Deux points de départ de l'archipel (ronds rouges dessinés par Hugo sur
-// la carte 1188 × 832, convertis avec le repère de l'Atlas :
-// x = u·2800/1188 − 1360, z = v·2800/1188 − 980).
-// Nord-est de la grande île (u≈770, v≈188) et nord-ouest de la petite
-// île de l'ouest (u≈79, v≈515), à ~180 blocs du campement D.
-// Chaque nouvelle partie solo tire l'un des deux au hasard (50/50) ;
-// le point tiré devient _worldSpawn, donc il est sauvegardé (worldSpawn),
-// repris tel quel par Continuer et réutilisé au respawn après la mort
-// (le lit / la tente gardent la priorité, comme avant).
-var SPAWN_POINTS=[
-  {name:'nord-est',x:454,z:-536,yaw:Math.PI*0.75},   // face au sud-ouest, vers l'intérieur
-  {name:'ouest',x:-1175,z:235,yaw:-Math.PI*0.75}     // face au sud-est, vers l'intérieur
-];
+// Petite île de l’ouest, repère (79, 515) sur la carte 1188 × 832.
+const SOLO_START={name:'ouest',x:-1175,z:235,yaw:-Math.PI*0.75};
 var _spawnChoice=null;
 function pickNewGameSpawn(){
-  var p=SPAWN_POINTS[Math.random()<0.5?0:1];
+  var p=SOLO_START;
   var lastChunk=null;
   // Colonne dégagée au plus près du point : terre ferme hors lac, pente
   // douce, rien au-dessus de la tête (pas de tronc ni de canopée basse).
@@ -1540,7 +1529,15 @@ function pickNewGameSpawn(){
       return true;
     }
   }
-  return false; // aucun sol sûr : spawnPlayer garde son tirage historique
+  // Si toute la zone est encombrée, rester au-dessus du repère ouest.
+  genChunk(Math.floor(p.x/CHUNK_SIZE),Math.floor(p.z/CHUNK_SIZE));
+  var top=Math.max(SEA_LEVEL,getH(p.x,p.z));
+  for(var y=CHUNK_HEIGHT-1;y>=top;y--){
+    if(getBlock(p.x,y,p.z)){top=y+1;break;}
+  }
+  _worldSpawn={x:p.x+0.5,y:top+3,z:p.z+0.5};
+  player.yaw=p.yaw;player.pitch=0;
+  return true;
 }
 
 function hideOverlayAndBoot(loadSave){
@@ -1565,8 +1562,6 @@ function hideOverlayAndBoot(loadSave){
     CAVE_NET.open={};CAVE_NET.conn={};CAVE_NET.rooms={};
     CAVE_NET.entrances=[];CAVE_NET.camps=[];CAVE_NET.safes=[];CAVE_NET.loots=[];CAVE_NET.campSpawns=[];
     genChunk._villages=null;genChunk._villageSpawns=null;
-    // Nouvelle partie solo : spawn aléatoire sur l'un des deux points de
-    // l'archipel. Le multijoueur garde son point d'arrivée partagé.
     if(!Coop.active)pickNewGameSpawn();
   }
   var saveLoaded=false;

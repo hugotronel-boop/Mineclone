@@ -544,7 +544,6 @@ function tryInteractBlock(bx,by,bz){
     var slot=INV[selectedSlot];
     if(slot&&cookMap[slot.id]&&slot.qty>0){var result=cookMap[slot.id];slot.qty--;if(slot.qty<=0)slot.id=0;giveItem(result,1);syncHotbar();showPopup('🍖 Cuit!',new THREE.Vector3(bx+0.5,by+2,bz+0.5));}
     else showPopup('Viande en main pour cuire!',new THREE.Vector3(bx+0.5,by+2,bz+0.5));
-    if(b===B_CAMPFIRE){_spawnPoint.x=bx+0.5;_spawnPoint.z=bz+0.5;}
     return true;}
   // campfire handled above with grill
   if(b===B_WATER_COLLECTOR||b===B_WATER_COLLECTOR_FULL){
