@@ -28,14 +28,15 @@ window.Coop=(()=>{
   function menu(){
     el('mc-code').value=format(_ls.get('mc_last_room',''));
     el('mc-nick').value=_ls.get('mc_nick','');
-    el('mc-message').textContent='Création en mode '+(isCreative()?'Créatif':'Survie')+' • graine '+(SETTINGS.seed||9359);
+    progress('');
+    CampLobby.preview(gameMode,SETTINGS.seed||9359);
     modal.showModal();
   }
   function progress(msg){el('mc-message').textContent=msg;}
   async function enter(create){
     if(busy||gameStarted)return;
     const name=el('mc-nick').value.trim(),code=create?hex(10).toUpperCase():el('mc-code').value.replace(/[-\s]/g,'').toUpperCase();
-    if(!name)return progress('Choisis un pseudo.');
+    if(!name){el('mc-nick').focus();return progress('Choisis un pseudo.');}
     if(!/^[A-F0-9]{20}$/.test(code))return progress('Colle le code complet de ton ami.');
     busy=true;
     modal.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -55,13 +56,13 @@ window.Coop=(()=>{
       lobby=true;
       el('mc-form').hidden=true;el('mc-lobby').hidden=false;
       el('mc-invite').textContent=format(code)+' · Copier';
-      el('mc-play').style.background='#855b23';
+      progress('');
       showLobby();
     }catch(e){progress(explain(e));}
     finally{busy=false;modal.querySelectorAll('button').forEach(b=>b.disabled=false);}
   }
   function showLobby(){
-    el('mc-list').textContent=world.players.length+'/8 · '+world.players.map(r=>r[1]).join(' · ');
+    CampLobby.roster(world,auth.sid);
     progress(window.renderer&&window.camera?'Chacun peut entrer à son rythme.':'WebGL indisponible ici. Ouvre le jeu dans un navigateur compatible pour jouer en 3D.');
   }
   async function pollLobby(){
@@ -115,6 +116,12 @@ window.Coop=(()=>{
       else progress(explain(e));
     }finally{busy=false;modal.querySelectorAll('button').forEach(b=>b.disabled=false);}
   }
+  modal.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(e.key==='Enter'&&e.target.tagName==='INPUT'){
+      e.preventDefault();enter(!el('mc-create').hidden);
+    }
+  });
   modal.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   el('mc-create').onclick=()=>enter(true);
   el('mc-join').onclick=()=>enter(false);

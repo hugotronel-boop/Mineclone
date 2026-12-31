@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=coop1">
+<link rel="stylesheet" href="css/style.css?v=salon1">
 
 </head>
 <body>
@@ -361,21 +361,40 @@
         <button type="button" id="deleteSaveMenuBtn">Supprimer la sauvegarde</button>
       </details>
       <dialog id="multi-info" aria-labelledby="multi-heading" style="pointer-events:auto">
-        <strong id="multi-heading">Multijoueur</strong>
-        <p>Archipel partagé · 8 joueurs maximum</p>
-        <section id="mc-form"><label>Pseudo<input id="mc-nick" maxlength="18" placeholder="Ton nom" autocomplete="off"></label>
-        <button id="mc-create">Créer un monde</button>
-        <label>Code du monde<input id="mc-code" maxlength="30" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false"></label>
-        <button id="mc-join">Rejoindre / reprendre</button>
-        </section>
-        <section id="mc-lobby" hidden>
-          <button id="mc-invite">Copier le code</button>
-          <p id="mc-list" aria-live="polite"></p>
-          <button id="mc-play">Entrer dans le monde</button>
-        </section>
-        <div id="mc-message" role="status"></div>
-        <small>Garde le code entre amis. Ta progression est liée au pseudo sur ce navigateur. La connexion directe peut révéler ton IP aux participants.</small>
-        <form method="dialog"><button>Retour</button></form>
+        <div class="salon">
+          <header><h2 id="multi-heading">Multijoueur</h2><i></i><img alt="Mineclone" src="images/titre.png"></header>
+          <aside>
+            <h3>Escouade <span id="mc-count"></span></h3>
+            <ol id="mc-list" aria-live="polite"></ol>
+          </aside>
+          <div class="camp-stage">
+            <div id="mc-banner"></div>
+            <canvas width="640" height="800" id="mc-hero" aria-label="Explorateur de l’archipel"></canvas>
+          </div>
+          <div class="camp-panel">
+            <h3 id="mc-title">Salon privé</h3>
+            <div class="camp-map"><b>Hautes cimes</b><span id="mc-mode"></span></div>
+            <section id="mc-form">
+              <label>Pseudo<input id="mc-nick" maxlength="18" placeholder="Ton nom" autocomplete="off"></label>
+              <div class="camp-tabs">
+                <button id="mc-new-tab" aria-pressed="true">Créer</button>
+                <button id="mc-join-tab" aria-pressed="false">Rejoindre</button>
+              </div>
+              <label id="mc-key" hidden>Code du monde<input id="mc-code" maxlength="30" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false"></label>
+              <button id="mc-create" class="camp-go">Créer un monde</button>
+              <button id="mc-join" hidden class="camp-go">Rejoindre / reprendre</button>
+            </section>
+            <section id="mc-lobby" hidden>
+              <h4>Code d’invitation</h4>
+              <button id="mc-invite">Copier le code</button>
+              <button id="mc-play" class="camp-go">Entrer dans le monde</button>
+            </section>
+            <div id="mc-message" role="status"></div>
+          </div>
+          <footer><form method="dialog"><button id="mc-back">Retour</button></form>
+            <small>Partage le code entre amis. Garde le même pseudo et le même navigateur pour reprendre ta partie. La connexion directe peut révéler ton IP aux participants.</small>
+          </footer>
+        </div>
       </dialog>
     </div>
     <div id="delete-confirm-modal">
@@ -403,7 +422,8 @@
 <script src="js/save.js?v=coop1"></script>
 <script src="js/systems.js?v=guide1"></script>
 <script src="js/audio.js?v=menu-music1"></script>
-<script src="js/coop.js?v=coop2"></script>
+<script src="js/lobby.js?v=salon1"></script>
+<script src="js/coop.js?v=salon1"></script>
 <script src="js/ui.js?v=coop1"></script>
 
 </body>
