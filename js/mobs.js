@@ -637,6 +637,23 @@ function consumeArrowAmmo(){
   }
   return false;
 }
+// Total de munitions réellement utilisables (pochette/carquois + vrac
+// + blocs Pierre/Gravier pour le lance-pierre, comme _consumeSlingAmmo).
+function countSlingAmmo(){
+  var n=_hasPouch?_pouchAmmo:0;
+  for(var i=0;i<INV.length;i++){
+    var it=INV[i];if(!it||!it.qty)continue;
+    if(it.id===ITEM_PEBBLE||it.id===B_STONE||it.id===B_GRAVEL)n+=it.qty;
+  }
+  return n;
+}
+function countArrowAmmo(){
+  var n=_hasQuiver?_quiverAmmo:0;
+  for(var i=0;i<INV.length;i++){
+    var it=INV[i];if(it&&it.id===ITEM_ARROW&&it.qty)n+=it.qty;
+  }
+  return n;
+}
 function updateAmmoHud(){
   var p=document.getElementById('ammo-pouch'),q=document.getElementById('ammo-quiver');
   if(p){
@@ -652,6 +669,36 @@ function updateAmmoHud(){
     var cv2=q.querySelector('canvas');
     if(cv2&&_hasQuiver&&typeof paintItemToCanvas==='function')paintItemToCanvas(cv2,ITEM_QUIVER,32);
     q.style.opacity=_quiverAmmo>0?'1':'0.45';
+  }
+  // Compteur sur le bouton tirer : visible arme de tir en main,
+  // total utilisable, rouge à 0.
+  var badge=document.getElementById('ammo-count');
+  if(badge){
+    var held=(typeof INV!=='undefined'&&typeof selectedSlot!=='undefined'&&INV[selectedSlot])?INV[selectedSlot].id:0;
+    var total=null;
+    if(held===ITEM_SLING||held===ITEM_PEBBLE)total=countSlingAmmo();
+    else if(held===ITEM_BOW)total=countArrowAmmo();
+    if(total===null){badge.hidden=true;}
+    else{
+      badge.hidden=false;
+      badge.textContent=String(total);
+      badge.classList.toggle('empty',total<=0);
+      badge.title=held===ITEM_BOW?'Flèches':'Cailloux / pierres';
+    }
+  }
+}
+// Retour clair quand on tente de tirer sans munition.
+function ammoRefusedFeedback(){
+  if(typeof updateAmmoHud==='function')updateAmmoHud();
+  var badge=document.getElementById('ammo-count');
+  if(badge){badge.classList.remove('refused');void badge.offsetWidth;badge.classList.add('refused');}
+  if(typeof _ac!=='undefined'&&_ac&&typeof _sfxGain!=='undefined'&&_sfxGain){
+    var og=_ac.createGain();og.gain.setValueAtTime(0.12,_ac.currentTime);
+    og.gain.exponentialRampToValueAtTime(0.001,_ac.currentTime+0.16);og.connect(_sfxGain);
+    var oo=_ac.createOscillator();oo.type='square';
+    oo.frequency.setValueAtTime(160,_ac.currentTime);
+    oo.frequency.exponentialRampToValueAtTime(90,_ac.currentTime+0.16);
+    oo.connect(og);oo.start();oo.stop(_ac.currentTime+0.18);
   }
 }
 function makePebbleMesh(){

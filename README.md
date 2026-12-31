@@ -114,6 +114,17 @@ Non testé à cette occasion : ressenti réel sur iPhone (tactile, fluidité,
 audio), parties longues, nuit/cannibales en conditions réelles, craft
 complet, construction, manette.
 
+## Visée et munitions (lance-pierre / arc)
+
+- Maintenir le bouton tirer charge l'arme ; glisser le même doigt vise
+  (sensibilité fine), relâcher tire. Tap rapide : tir faible immédiat.
+  Glisser franchement vers le bas puis relâcher annule sans tirer.
+- Munitions réelles : chaque tir consomme 1 caillou/pierre
+  (lance-pierre : pochette, cailloux en vrac, puis blocs Pierre/Gravier)
+  ou 1 flèche (arc : carquois puis flèches en vrac). À 0, tir
+  impossible. Le compteur sur le bouton tirer affiche le total
+  utilisable, en rouge à 0. Même règle en mode Créatif.
+
 ## Lancer en local
 
 Servir le dossier en HTTP (les `<script src>` ne marchent pas en `file://`

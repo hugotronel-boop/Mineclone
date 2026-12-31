@@ -945,6 +945,7 @@ function refreshPlaceBtn(look){
   const id=INV[selectedSlot]?.id;
   const ammo=id===ITEM_BOW?'bow':id===ITEM_SLING?'sling':'';
   if(fieldHud.dataset.ammo!==ammo)fieldHud.dataset.ammo=ammo;
+  if(typeof updateAmmoHud==='function')updateAmmoHud();
   const button=document.getElementById('btn-place');
   if(_mountedRaft)return fieldIcon(button,'boat','Descendre du radeau');
   const held=fieldActions.get(id);
@@ -1251,11 +1252,20 @@ document.getElementById('btn-break').addEventListener('pointerdown',function(e){
 document.getElementById('btn-break').addEventListener('pointermove',function(e){if(e.pointerType!=='touch')return;var id=e.pointerId;if(camTouches[id]){player.yaw-=(e.clientX-camTouches[id].x)*0.004*SETTINGS.sensitivity;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch-(e.clientY-camTouches[id].y)*0.004*SETTINGS.sensitivity*(SETTINGS.invertY?-1:1)));}camTouches[id]={x:e.clientX,y:e.clientY};});
 document.getElementById('btn-break').addEventListener('pointerup',function(e){delete camTouches[e.pointerId];stopBreaking();});
 document.getElementById('btn-break').addEventListener('pointercancel',function(e){delete camTouches[e.pointerId];stopBreaking();});
+// Visée lance-pierre / arc : maintenir le bouton tirer charge l'arme,
+// glisser le même doigt vise (sensibilité fine, ~55 % du drag caméra),
+// relâcher tire. Glisser franchement vers le bas (>90 px) puis
+// relâcher annule sans tirer ni consommer de munition.
+var _aimPointer=null;
+function _aimStart(e){
+  _aimPointer={id:e.pointerId,x:e.clientX,y:e.clientY,startY:e.clientY,cancel:false};
+  try{document.getElementById('btn-place').setPointerCapture(e.pointerId);}catch(err){}
+}
 document.getElementById('btn-place').addEventListener('pointerdown',function(e){
   e.stopPropagation();_mobileActionUsed=true;
   var _cs=INV[selectedSlot];
-  if(_cs&&(_cs.id===ITEM_SLING||_cs.id===ITEM_PEBBLE)){slingStartCharge();return;}
-  if(_cs&&_cs.id===ITEM_BOW){bowStartCharge();return;}
+  if(_cs&&(_cs.id===ITEM_SLING||_cs.id===ITEM_PEBBLE)){if(slingStartCharge())_aimStart(e);return;}
+  if(_cs&&_cs.id===ITEM_BOW){if(bowStartCharge())_aimStart(e);return;}
   performUseAction();
   placeTimer=setInterval(function(){
     var it=INV[selectedSlot];
@@ -1263,8 +1273,33 @@ document.getElementById('btn-place').addEventListener('pointerdown',function(e){
     if(ITEM_TO_BLOCK[it.id]||it.id<20){var h=raycast();if(h&&h.px!==null)doPlace(h.px,h.py,h.pz);}
   },400);
 });
-document.getElementById('btn-place').addEventListener('pointerup',function(){clearInterval(placeTimer);if(_slingActive)slingRelease();if(_bowActive)bowRelease();});
-document.getElementById('btn-place').addEventListener('pointercancel',function(){clearInterval(placeTimer);});
+document.getElementById('btn-place').addEventListener('pointermove',function(e){
+  if(!_aimPointer||e.pointerId!==_aimPointer.id)return;
+  if(!_slingActive&&!_bowActive)return;
+  var dx=e.clientX-_aimPointer.x,dy=e.clientY-_aimPointer.y;
+  _aimPointer.x=e.clientX;_aimPointer.y=e.clientY;
+  var sens=0.0022*SETTINGS.sensitivity;
+  player.yaw-=dx*sens;
+  player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,
+    player.pitch-dy*sens*(SETTINGS.invertY?-1:1)));
+  _aimPointer.cancel=(e.clientY-_aimPointer.startY)>90;
+  var ov=document.getElementById('sling-overlay');
+  ov.classList.toggle('aim-cancel',_aimPointer.cancel);
+  var hint=document.getElementById('sling-aim-hint');
+  if(hint)hint.textContent=_aimPointer.cancel?'Relâche pour annuler':
+    'Glisse pour viser · relâche pour tirer · glisse vers le bas pour annuler';
+});
+document.getElementById('btn-place').addEventListener('pointerup',function(e){
+  clearInterval(placeTimer);
+  var cancelled=!!(_aimPointer&&e.pointerId===_aimPointer.id&&_aimPointer.cancel);
+  if(_aimPointer&&e.pointerId===_aimPointer.id)_aimPointer=null;
+  if(_slingActive)slingRelease(cancelled);if(_bowActive)bowRelease(cancelled);
+});
+document.getElementById('btn-place').addEventListener('pointercancel',function(e){
+  clearInterval(placeTimer);
+  if(_aimPointer&&e.pointerId===_aimPointer.id)_aimPointer=null;
+  if(typeof cancelAim==='function')cancelAim();
+});
 
 // ── Start / Pause ──────────────────────────────────────────
 

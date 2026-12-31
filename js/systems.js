@@ -187,6 +187,7 @@ function slingStartCharge(){
   if(slot&&slot.id===ITEM_PEBBLE){
     if(!_handPebbleReady()){
       showPopup('Pas de cailloux !',player.pos.clone().add(new THREE.Vector3(0,1.5,0)));
+      if(typeof ammoRefusedFeedback==='function')ammoRefusedFeedback();
       return false;
     }
     _handThrow=true;_slingActive=true;_slingCharge=0;
@@ -197,6 +198,7 @@ function slingStartCharge(){
   var ammoIdx=_findStoneAmmo();
   if(ammoIdx<0){
     showPopup('Pas de cailloux ! Craft une pochette ou ramasse des cailloux.',player.pos.clone().add(new THREE.Vector3(0,1.5,0)));
+    if(typeof ammoRefusedFeedback==='function')ammoRefusedFeedback();
     return false;
   }
   _slingActive=true;
@@ -213,16 +215,20 @@ function slingStartCharge(){
   return true;
 }
 
-// Relâcher et tirer
-function slingRelease(){
+// Relâcher et tirer. cancelled=true : annulation sans tir ni munition
+// (glisser vers le bas, pointercancel, entrée en édition HUD).
+// Tap rapide : tir faible immédiat au lieu d'être annulé.
+function slingRelease(cancelled){
   if(!_slingActive)return;
   _slingActive=false;
-  document.getElementById('sling-overlay').classList.remove('active');
+  var ov=document.getElementById('sling-overlay');
+  ov.classList.remove('active');ov.classList.remove('aim-cancel');
   document.getElementById('sling-charge-fill').style.width='0%';
   document.getElementById('sling-vignette').style.opacity='0';
   var ch=document.getElementById('sling-crosshair');
   if(ch)ch.style.transform='translate(-50%,-50%)';
-  if(_slingCharge<0.1){_slingCharge=0;_handThrow=false;return;}
+  if(cancelled){_slingCharge=0;_handThrow=false;return;}
+  if(_slingCharge<0.22)_slingCharge=0.22;
   if(_handThrow){
     if(!_consumeHandPebble()){_slingCharge=0;_handThrow=false;return;}
     syncHotbar();
@@ -233,6 +239,12 @@ function slingRelease(){
   syncHotbar();
   _fireSlingProjectile(_slingCharge,false);
   _slingCharge=0;
+}
+
+// Annuler une visée/charge en cours sans tirer ni consommer.
+function cancelAim(){
+  if(_slingActive)slingRelease(true);
+  if(typeof _bowActive!=='undefined'&&_bowActive)bowRelease(true);
 }
 
 // ── ARC ──────────────────────────────────────────────────
@@ -251,6 +263,7 @@ function bowStartCharge(){
   if(!slot||slot.id!==ITEM_BOW)return false;
   if(_findArrow()<0){
     showPopup('🏹 Pas de flèches!',player.pos.clone().add(new THREE.Vector3(0,1.5,0)));
+    if(typeof ammoRefusedFeedback==='function')ammoRefusedFeedback();
     return false;
   }
   _bowActive=true;_bowCharge=0;
@@ -262,15 +275,17 @@ function bowStartCharge(){
   return true;
 }
 
-function bowRelease(){
+function bowRelease(cancelled){
   if(!_bowActive)return;
   _bowActive=false;
-  document.getElementById('sling-overlay').classList.remove('active');
+  var ov=document.getElementById('sling-overlay');
+  ov.classList.remove('active');ov.classList.remove('aim-cancel');
   document.getElementById('sling-charge-fill').style.width='0%';
   document.getElementById('sling-vignette').style.opacity='0';
   var ch=document.getElementById('sling-crosshair');
   if(ch)ch.style.transform='translate(-50%,-50%)';
-  if(_bowCharge<0.15){_bowCharge=0;return;}
+  if(cancelled){_bowCharge=0;return;}
+  if(_bowCharge<0.25)_bowCharge=0.25;
   if(!_consumeArrow()){_bowCharge=0;return;}
   syncHotbar();
   _fireSlingProjectile(_bowCharge,true);
@@ -283,7 +298,7 @@ function _fireSlingProjectile(charge,isArrow,isHand){
   var sy=Math.sin(player.yaw),cy=Math.cos(player.yaw);
   var dirX=-sy*cp,dirY=sp,dirZ=-cy*cp;
   var t=Math.max(0.08,Math.min(1,charge||0));
-  var speed=isHand?(3.2+t*5.5+t*t*4):isArrow?(6+t*16+t*t*26):(4.5+t*11+t*t*20);
+  var speed=isHand?(3.2+t*5.5+t*t*4):isArrow?(6+t*16+t*t*26):(18+t*14);
   var dmg=isHand?1:isArrow?Math.round(1+t*5):Math.round(1+t*3);
 
   // Son de tir
@@ -293,6 +308,7 @@ function _fireSlingProjectile(charge,isArrow,isHand){
     to.frequency.setValueAtTime(isArrow?800:500,_ac.currentTime);
     to.frequency.exponentialRampToValueAtTime(80,_ac.currentTime+0.2);
     to.connect(tg);to.start();to.stop(_ac.currentTime+0.2);
+    if(!isArrow&&!isHand&&typeof _noise==='function')_noise(0.15,0.2,{type:'bandpass',freq:800},_sfxGain);
   }
 
   // Mesh
@@ -313,7 +329,7 @@ function _fireSlingProjectile(charge,isArrow,isHand){
 
   _slingProjectiles.push({
     mesh:mesh,vx:dirX*speed,vy:dirY*speed+0.6*(1-t*0.4),vz:dirZ*speed,
-    dmg:dmg,life:isHand?(0.7+t*1.1):(1.1+t*3.0),done:false,isArrow:isArrow
+    dmg:dmg,life:isHand?(0.7+t*1.1):isArrow?(1.1+t*3.0):2.5,done:false,isArrow:isArrow
   });
 }
 function dropSpentAmmo(p,x,y,z){
@@ -351,64 +367,8 @@ function updateBow(dt){
 // Projectiles actifs
 var _slingProjectiles=[],_spentAmmo=[],_handThrow=false;
 
-function slingRelease(){
-  if(!_slingActive)return;
-  _slingActive=false;
-  document.getElementById('sling-overlay').classList.remove('active');
-  document.getElementById('sling-charge-fill').style.width='0%';
-  document.getElementById('sling-vignette').style.opacity='0';
-
-  if(_slingCharge<0.1){_slingCharge=0;return;}
-
-  // Consommer une pierre
-  var ammoIdx=_findStoneAmmo();
-  if(ammoIdx<0){_slingCharge=0;return;}
-  INV[ammoIdx].qty--;
-  if(INV[ammoIdx].qty<=0)INV[ammoIdx]={id:0,qty:0};
-  syncHotbar();
-
-  // Direction de tir depuis l'orientation camera actuelle
-  var cp=Math.cos(player.pitch),sp=Math.sin(player.pitch);
-  var sy=Math.sin(player.yaw),cy=Math.cos(player.yaw);
-  var dirX=-sy*cp, dirY=sp, dirZ=-cy*cp;
-  var speed=18+_slingCharge*14; // vitesse 18-32 blocs/s
-  var dmg=Math.round(1+_slingCharge*3); // dégâts 1-4
-
-  // Son de tir
-  if(_ac){
-    var tg=_ac.createGain();
-    tg.gain.setValueAtTime(0.35,_ac.currentTime);
-    tg.gain.exponentialRampToValueAtTime(0.001,_ac.currentTime+0.2);
-    tg.connect(_sfxGain);
-    var to=_ac.createOscillator();to.type='sawtooth';
-    to.frequency.setValueAtTime(500,_ac.currentTime);
-    to.frequency.exponentialRampToValueAtTime(80,_ac.currentTime+0.2);
-    to.connect(tg);to.start();to.stop(_ac.currentTime+0.2);
-    // Whoosh
-    _noise(0.15,0.2,{type:'bandpass',freq:800},_sfxGain);
-  }
-
-  // Créer le mesh projectile (petite sphère grise)
-  var geo=new THREE.BoxGeometry(0.18,0.18,0.18);
-  var mat=SurfaceNoise.solid(0x888888,'stone');
-  var mesh=new THREE.Mesh(geo,mat);
-  mesh.position.set(
-    player.pos.x+dirX*0.8,
-    player.pos.y+1.4+dirY*0.8,
-    player.pos.z+dirZ*0.8
-  );
-  scene.add(mesh);
-
-  _slingProjectiles.push({
-    mesh:mesh,
-    vx:dirX*speed, vy:dirY*speed, vz:dirZ*speed,
-    dmg:dmg,
-    life:2.5, // secondes avant disparition
-    done:false
-  });
-
-  _slingCharge=0;
-}
+// (Ancienne 2e définition dupliquée de slingRelease supprimée : elle
+// écrasait la première et consommait le mauvais slot d'inventaire.)
 
 function updateSlingProjectiles(dt){
   for(var i=_slingProjectiles.length-1;i>=0;i--){

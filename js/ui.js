@@ -112,8 +112,11 @@ function _hudResetActions(){
   if(typeof camTouches!=='undefined')camTouches={};
   if(typeof stopBreaking==='function')stopBreaking();
   if(typeof placeTimer!=='undefined'&&placeTimer){clearInterval(placeTimer);placeTimer=null;}
-  if(typeof _slingActive!=='undefined'&&_slingActive){_slingCharge=0;slingRelease();}
-  if(typeof _bowActive!=='undefined'&&_bowActive){_bowCharge=0;bowRelease();}
+  if(typeof cancelAim==='function')cancelAim();
+  else{
+    if(typeof _slingActive!=='undefined'&&_slingActive){_slingCharge=0;slingRelease(true);}
+    if(typeof _bowActive!=='undefined'&&_bowActive){_bowCharge=0;bowRelease(true);}
+  }
   if(typeof _mouseRightDown!=='undefined')_mouseRightDown=false;
 }
 
