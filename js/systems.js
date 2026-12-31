@@ -44,7 +44,7 @@ function updateGamepad(dt){
 
   var axes=_gp.axes;
   var btns=_gp.buttons;
-  var sens=SETTINGS.sensitivity*2.2;
+  var sens=SETTINGS.stickSensitivity*2.2;
 
   // ── Stick gauche : déplacement ──────────────────────
   var lx=_gpAxis(axes[0]||0);

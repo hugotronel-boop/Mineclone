@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=gold1">
+<link rel="stylesheet" href="css/style.css?v=guide1">
 
 </head>
 <body>
@@ -135,105 +135,61 @@
 
   <!-- Panel Paramètres -->
 
-  <div id="settings-panel">
+  <dialog id="settings-panel" aria-labelledby="opt-heading">
     <div id="settings-box">
-      <h2>⚙️ Paramètres</h2>
-
-  <div class="settings-section">
-    <div class="settings-label">🎮 Mode de jeu</div>
-    <div class="settings-row">
-      <div class="mode-switch" role="group" aria-label="Mode de jeu">
-        <button type="button" id="s-mode-survival">⚔️ Survie</button>
-        <button type="button" id="s-mode-creative">✈️ Créatif</button>
-      </div>
+      <header><h2 id="opt-heading">Paramètres</h2><i></i><img alt="Mineclone" src="images/titre.png"></header>
+      <nav role="tablist" aria-label="Catégories">
+        <button type="button" role="tab" id="opt-play" aria-controls="page-play" aria-selected="true" tabindex="0"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 19 9 5l4 8 3-5 6 11ZM6 11l3 2 2-2"/></svg><span>Partie</span></button>
+        <button type="button" role="tab" id="opt-video" aria-controls="page-video" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h20v13H2zM8 21h8m-4-4v4"/></svg><span>Graphismes</span></button>
+        <button type="button" role="tab" id="opt-look" aria-controls="page-look" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 12h.01"/></svg><span>Caméra</span></button>
+        <button type="button" role="tab" id="opt-sound" aria-controls="page-sound" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>Audio</span></button>
+        <button type="button" role="tab" id="opt-pad" aria-controls="page-pad" aria-selected="false" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 5l1 6q0 4-5-1H7q-5 5-5 1l1-6q1-5 5-5ZM6 11h4m-2-2v4m7-1h.3m2-2h.3"/></svg><span>Manette</span></button></nav>
+      <div class="opt-pages">
+        <section id="page-play" role="tabpanel" aria-labelledby="opt-play" >
+          <h3>Mode de jeu</h3>
+          <div class="mode-switch">
+            <button type="button" id="s-mode-survival">Survie</button>
+            <button type="button" id="s-mode-creative">Créatif</button>
+          </div>
+          <p id="s-mode-hint"></p>
+          <div class="opt-seed"><label for="s-seed">Graine du monde <small>Prochaine partie</small></label>
+            <input id="s-seed" type="number" inputmode="numeric" min="1" max="2147483647" placeholder="9359">
+          </div>
+          <div class="opt-session" hidden><button id="btn-settings-save">Sauvegarder</button><button id="btn-settings-mainmenu">Menu principal</button></div>
+        </section>
+        <section id="page-video" role="tabpanel" aria-labelledby="opt-video" hidden>
+          <h3>Affichage</h3>
+          <div class="opt-field"><label for="s-render-dist">Distance d’affichage</label>
+ <output for="s-render-dist" id="s-render-dist-val"></output>
+ <input id="s-render-dist" type="range" min="2" max="8" step="1" data-unit=""></div><div class="opt-field"><label for="s-pixel-ratio">Échelle de rendu</label>
+ <output for="s-pixel-ratio" id="s-pixel-ratio-val"></output>
+ <input id="s-pixel-ratio" type="range" min="0.5" max="2" step="0.25" data-unit="%"></div><p>Réduis la distance pour gagner en fluidité ou augmente l’échelle pour affiner les détails.</p>
+        </section>
+        <section id="page-look" role="tabpanel" aria-labelledby="opt-look" hidden>
+          <h3>Caméra</h3>
+          <div class="opt-field"><label for="s-sens">Sensibilité tactile et souris</label>
+ <output for="s-sens" id="s-sens-val"></output>
+ <input id="s-sens" type="range" min="0.5" max="5" step="0.25" data-unit="×"></div><label class="opt-toggle">Inverser l’axe vertical<input type="checkbox" role="switch" id="s-invert-y"></label><p>L’inversion s’applique aussi au stick droit de la manette.</p>
+        </section>
+        <section id="page-sound" role="tabpanel" aria-labelledby="opt-sound" hidden>
+          <h3>Audio</h3>
+          <div class="opt-field"><label for="s-volume">Volume général</label>
+ <output for="s-volume" id="s-volume-val"></output>
+ <input id="s-volume" type="range" min="0" max="100" step="5" data-unit="%"></div><p>Règle la musique du menu, les ambiances et les effets sonores du jeu.</p>
+        </section>
+        <section id="page-pad" role="tabpanel" aria-labelledby="opt-pad" hidden>
+          <h3>Manette</h3>
+          <div class="opt-field"><label for="s-stick">Sensibilité du stick droit</label>
+ <output for="s-stick" id="s-stick-val"></output>
+ <input id="s-stick" type="range" min="0.5" max="5" step="0.25" data-unit="×"></div><dl><div><dt>Sauter</dt><dd>×</dd></div><div><dt>Inventaire</dt><dd>△</dd></div><div><dt>Interagir</dt><dd>□</dd></div><div><dt>Sprint</dt><dd>L2</dd></div><div><dt>Casser</dt><dd>R2</dd></div><div><dt>Poser</dt><dd>R1</dd></div><div><dt>Changer d’objet</dt><dd>← →</dd></div><div><dt>Pause</dt><dd>Options</dd></div></dl>
+        </section></div>
+      <footer>
+        <button id="btn-settings-close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 5 3 12l7 7M3 12h18"/></svg>Retour</button>
+        <span id="settings-saved-msg" role="status"></span>
+        <button id="btn-settings-apply">Appliquer</button>
+      </footer>
     </div>
-    <p id="s-mode-hint" style="display:none;color:#9fd0ff;font-size:10px;margin:2px 0 0;">✈️ Double-tape le bouton sauter pour voler · maintenir sauter = monter · maintenir accroupi = descendre. Pas de faim, soif, froid ni endurance.</p>
-  </div>
-
-  <div class="settings-section">
-    <div class="settings-label">🎮 Performances</div>
-    <div class="settings-row">
-      <label>Distance d'affichage</label>
-      <div class="settings-control">
-        <input type="range" id="s-render-dist" min="2" max="8" step="1" value="4">
-        <span class="settings-val" id="s-render-dist-val">4</span>
-      </div>
-    </div>
-    <div class="settings-row">
-      <label>Qualité pixel ratio</label>
-      <div class="settings-control">
-        <input type="range" id="s-pixel-ratio" min="0.5" max="2" step="0.25" value="1">
-        <span class="settings-val" id="s-pixel-ratio-val">1×</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-section">
-    <div class="settings-label">🖱️ Caméra</div>
-    <div class="settings-row">
-      <label>Sensibilité souris</label>
-      <div class="settings-control">
-        <input type="range" id="s-sens" min="0.5" max="5" step="0.25" value="1">
-        <span class="settings-val" id="s-sens-val">1×</span>
-      </div>
-    </div>
-    <div class="settings-row">
-      <label>Inverser axe Y</label>
-      <div class="settings-control">
-        <label class="toggle"><input type="checkbox" id="s-invert-y"><span class="toggle-slider"></span></label>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-section">
-    <div class="settings-label">🔊 Audio</div>
-    <div class="settings-row">
-      <label>Volume global</label>
-      <div class="settings-control">
-        <input type="range" id="s-volume" min="0" max="100" step="5" value="80">
-        <span class="settings-val" id="s-volume-val">80%</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-section">
-    <div class="settings-label">🎮 Manette</div>
-    <div class="settings-row">
-      <label>Sensibilité stick D</label>
-      <div class="settings-control">
-        <input type="range" id="s-sens" min="0.5" max="5" step="0.1" value="1.5">
-        <span class="settings-val" id="s-sens-val">1.5×</span>
-      </div>
-    </div>
-    <div class="settings-row">
-      <label style="color:#aaa;font-size:10px;">
-        ✕ Sauter &nbsp;|&nbsp; R2 Casser &nbsp;|&nbsp; R1 Poser<br>
-        △ Inventaire &nbsp;|&nbsp; ☐ Interagir<br>
-        L2 Sprint &nbsp;|&nbsp; ◄► D-pad : slot<br>
-        Options : Pause
-      </label>
-    </div>
-  </div>
-  <div class="settings-section">
-    <div class="settings-label">🌍 Monde</div>
-    <div class="settings-row">
-      <label>Graine (Seed)</label>
-      <div class="settings-control">
-        <input type="number" id="s-seed" placeholder="9359" style="width:80px;background:#333;color:#eee;border:1px solid #666;padding:3px 5px;font-size:11px;">
-      </div>
-    </div>
-  </div>
-
-  <div class="settings-actions">
-    <button id="btn-settings-apply">✅ Appliquer</button>
-    <button id="btn-settings-close">✕ Fermer</button>
-    <button id="btn-settings-save" style="background:#1a5a1a;color:#8f8;border-color:#4a8;">💾 Sauvegarder</button>
-    <button id="btn-settings-mainmenu" style="background:#3a1a1a;color:#f88;border-color:#844;">🏠 Menu principal</button>
-  </div>
-  <p id="settings-saved-msg" style="color:#88ff88;font-size:10px;text-align:center;height:14px;"></p>
-</div>
-
-  </div>
+  </dialog>
 
   <!-- Pause -->
 
@@ -425,16 +381,16 @@
 <script src="js/core.js?v=intro1"></script>
 <script src="js/textures.js?v=relief1"></script>
 <script src="js/world.js?v=detail1"></script>
-<script src="js/player.js?v=detail1"></script>
+<script src="js/player.js?v=guide1"></script>
 <script src="js/item-icons.js?v=art1"></script>
 <script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js?v=crea1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=gold1"></script>
+<script src="js/gameplay.js?v=guide1"></script>
 <script src="js/save.js?v=crea1"></script>
-<script src="js/systems.js"></script>
+<script src="js/systems.js?v=guide1"></script>
 <script src="js/audio.js?v=menu-music1"></script>
-<script src="js/ui.js?v=intro1"></script>
+<script src="js/ui.js?v=guide1"></script>
 
 </body>
 </html>

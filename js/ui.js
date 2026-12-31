@@ -776,6 +776,7 @@ function updateFlames(){
 }
 function animate(now){
   requestAnimationFrame(animate);
+  if(optionsPanel.open){lastTime=now;return;}
   if(introPlaying){
     // Vidéo d'intro : monde généré derrière, gameplay/temps/jauges figés.
     lastTime=now;

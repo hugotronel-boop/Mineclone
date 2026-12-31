@@ -1191,7 +1191,7 @@ jZone.addEventListener('touchend',endJoy,{passive:false});jZone.addEventListener
 var camTouches={},camZone=document.getElementById('camera-zone');
 function endCam(e){for(var ti=0;ti<e.changedTouches.length;ti++)delete camTouches[e.changedTouches[ti].identifier];}
 camZone.addEventListener('touchstart',function(e){if(!gameStarted)return;e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti];camTouches[t.identifier]={x:t.clientX,y:t.clientY};}},{passive:false});
-camZone.addEventListener('touchmove',function(e){e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti],prev=camTouches[t.identifier];if(prev){player.yaw-=(t.clientX-prev.x)*0.004;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch-(t.clientY-prev.y)*0.004));camTouches[t.identifier]={x:t.clientX,y:t.clientY};}}},{passive:false});
+camZone.addEventListener('touchmove',function(e){e.preventDefault();for(var ti=0;ti<e.changedTouches.length;ti++){var t=e.changedTouches[ti],prev=camTouches[t.identifier];if(prev){player.yaw-=(t.clientX-prev.x)*0.004*SETTINGS.sensitivity;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch-(t.clientY-prev.y)*0.004*SETTINGS.sensitivity*(SETTINGS.invertY?-1:1)));camTouches[t.identifier]={x:t.clientX,y:t.clientY};}}},{passive:false});
 camZone.addEventListener('touchend',endCam,{passive:false});camZone.addEventListener('touchcancel',endCam,{passive:false});
 
 // Mouse events
@@ -1214,7 +1214,7 @@ document.getElementById('btn-jump').addEventListener('pointerdown',function(e){e
 document.getElementById('btn-jump').addEventListener('pointerup',function(){jumpHeld=false;});
 document.getElementById('btn-jump').addEventListener('pointercancel',function(){jumpHeld=false;});
 document.getElementById('btn-break').addEventListener('pointerdown',function(e){e.stopPropagation();_mobileActionUsed=true;if(e.pointerType==='touch')camTouches[e.pointerId]={x:e.clientX,y:e.clientY};performBreakAction();});
-document.getElementById('btn-break').addEventListener('pointermove',function(e){if(e.pointerType!=='touch')return;var id=e.pointerId;if(camTouches[id]){player.yaw-=(e.clientX-camTouches[id].x)*0.004;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch-(e.clientY-camTouches[id].y)*0.004));}camTouches[id]={x:e.clientX,y:e.clientY};});
+document.getElementById('btn-break').addEventListener('pointermove',function(e){if(e.pointerType!=='touch')return;var id=e.pointerId;if(camTouches[id]){player.yaw-=(e.clientX-camTouches[id].x)*0.004*SETTINGS.sensitivity;player.pitch=Math.max(-Math.PI/2+0.05,Math.min(Math.PI/2-0.05,player.pitch-(e.clientY-camTouches[id].y)*0.004*SETTINGS.sensitivity*(SETTINGS.invertY?-1:1)));}camTouches[id]={x:e.clientX,y:e.clientY};});
 document.getElementById('btn-break').addEventListener('pointerup',function(e){delete camTouches[e.pointerId];stopBreaking();});
 document.getElementById('btn-break').addEventListener('pointercancel',function(e){delete camTouches[e.pointerId];stopBreaking();});
 document.getElementById('btn-place').addEventListener('pointerdown',function(e){
@@ -1236,57 +1236,56 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
 
 // ── Start / Pause ──────────────────────────────────────────
 
-// Mode de jeu : switch Survie/Créatif dans les paramètres (setGameMode, player.js)
-// ── Events paramètres ───────────────────────────────────────
 (function(){
-  var bso=document.getElementById('btn-settings-open');if(bso)bso.addEventListener('click',function(e){e.stopPropagation();openSettings();});
-  var bsc=document.getElementById('btn-settings-close');if(bsc)bsc.addEventListener('pointerdown',function(e){e.stopPropagation();closeSettings();});
-  var bsh=document.getElementById('btn-settings-hud');if(bsh)bsh.addEventListener('pointerdown',function(e){e.stopPropagation();openSettings();});
-  var bms=document.getElementById('s-mode-survival');if(bms)bms.addEventListener('pointerdown',function(e){e.stopPropagation();setGameMode('survival');});
-  var bmc=document.getElementById('s-mode-creative');if(bmc)bmc.addEventListener('pointerdown',function(e){e.stopPropagation();setGameMode('creative');});
-  // Sauvegarder depuis les paramètres
-  var bssave=document.getElementById('btn-settings-save');
-  if(bssave)bssave.addEventListener('pointerdown',function(e){
+  const click=(id,fn)=>document.getElementById(id).addEventListener('click',fn);
+  click('btn-settings-open',openSettings);
+  click('btn-settings-hud',openSettings);
+  click('btn-settings-close',closeSettings);
+  optionsPanel.addEventListener('cancel',e=>{e.preventDefault();closeSettings();});
+  const tabs=Array.from(optionsPanel.querySelectorAll('[role=tab]'));
+  optionsPanel.addEventListener('keydown',e=>{
     e.stopPropagation();
-    saveGame(true);
-    closeSettings();
+    const i=tabs.indexOf(e.target);
+    if(i<0)return;
+    const dest={ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:tabs.length-1}[e.key];
+    if(dest===undefined)return;
+    e.preventDefault();
+    const tab=tabs[(dest+tabs.length)%tabs.length];
+    selectCategory(tab);tab.focus();
   });
-  // Retour au menu principal
-  var bsmm=document.getElementById('btn-settings-mainmenu');
-  if(bsmm)bsmm.addEventListener('pointerdown',function(e){
-    e.stopPropagation();
-    if(!saveGame(false)){
-      alert('Sauvegarde impossible. Vérifie ton espace de stockage avant de quitter.');
-      return;
+  tabs.forEach(tab=>tab.addEventListener('click',()=>selectCategory(tab)));
+  for(const id of Object.values(fields)){
+    optionInput(id).addEventListener('input',e=>paintRange(e.target));
+  }
+  for(const mode of ['survival','creative'])click('s-mode-'+mode,()=>chooseMode(mode));
+  function status(text){
+    const msg=document.getElementById('settings-saved-msg');
+    clearTimeout(statusTimer);msg.textContent=text;
+    statusTimer=setTimeout(()=>{msg.textContent='';},2400);
+  }
+  click('btn-settings-apply',()=>{
+    const seed=optionInput('seed');
+    if(!seed.validity.valid){
+      selectCategory(tabs[0]);seed.reportValidity();return;
     }
-    // Éviter de partager les régions, les coffres ou les entités entre les deux mondes.
+    for(const [key,id] of Object.entries(fields))SETTINGS[key]=optionInput(id).valueAsNumber;
+    committedVolume=SETTINGS.volume;
+    SETTINGS.invertY=optionInput('invert-y').checked;
+    SETTINGS.seed=seed.valueAsNumber||0;
+    if(chosenMode!==gameMode)setGameMode(chosenMode);
+    applySettings();saveSettings();
+    status('Réglages appliqués');
+  });
+  click('btn-settings-save',()=>{
+    if(saveGame(true))closeSettings();
+    else status('Échec de la sauvegarde');
+  });
+  click('btn-settings-mainmenu',()=>{
+    if(!saveGame(false)){status('Échec de la sauvegarde');return;}
     gameStarted=false;
     window.location.reload();
   });
 })();
-  var bsa=document.getElementById('btn-settings-apply');if(bsa)bsa.addEventListener('pointerdown',function(e){
-  e.stopPropagation();
-  SETTINGS.renderDist=parseInt(document.getElementById('s-render-dist').value);
-  SETTINGS.sensitivity=parseFloat(document.getElementById('s-sens').value);
-  SETTINGS.invertY=document.getElementById('s-invert-y').checked;
-  SETTINGS.volume=parseInt(document.getElementById('s-volume').value);
-  SETTINGS.pixelRatio=parseFloat(document.getElementById('s-pixel-ratio').value);
-  var seedEl=document.getElementById('s-seed');
-  if(seedEl&&seedEl.value)SETTINGS.seed=parseInt(seedEl.value)||0;
-  applySettings();saveSettings();
-  var msg=document.getElementById('settings-saved-msg');
-  if(msg){msg.textContent='✅ Sauvegardé!';setTimeout(function(){msg.textContent='';},2000);}
-});
-// Sliders live preview
-['s-render-dist','s-sens','s-volume','s-pixel-ratio'].forEach(function(id){
-  var el=document.getElementById(id);if(!el)return;
-  var valId=id+'-val';
-  el.addEventListener('input',function(){
-    var v=parseFloat(el.value);
-    var labels={};labels['s-render-dist']=v;labels['s-sens']=v+'×';labels['s-volume']=v+'%';labels['s-pixel-ratio']=v+'×';
-    document.getElementById(valId).textContent=labels[id]||v;
-  });
-});
 
 // Fonction centrale : met à jour les boutons de la page d'accueil selon l'état de la save
 

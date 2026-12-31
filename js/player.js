@@ -60,11 +60,6 @@ function updateBars(){
 // ── Mode de jeu Survie / Créatif ───────────────────────────
 function syncModeButtons(){
   var crea=(typeof isCreative==='function'&&isCreative());
-  var bs=document.getElementById('s-mode-survival'),bc=document.getElementById('s-mode-creative');
-  if(bs)bs.classList.toggle('active',!crea);
-  if(bc)bc.classList.toggle('active',crea);
-  var hint=document.getElementById('s-mode-hint');
-  if(hint)hint.style.display=crea?'block':'none';
   var mh=document.getElementById('mode-hud');
   if(mh)mh.textContent=crea?'✈️ Créatif':'⚔️ Survie';
 }
@@ -134,6 +129,7 @@ var _ls={get:function(k,d){try{var v=localStorage.getItem(k);return v!==null?v:d
 var SETTINGS={
   renderDist: parseInt(_ls.get('mc_renderDist', isMobile?'3':'4')),
   sensitivity: parseFloat(_ls.get('mc_sensitivity','1.0')),
+  stickSensitivity: parseFloat(_ls.get('mc_stickSensitivity',_ls.get('mc_sensitivity','1.0'))),
   invertY:     _ls.get('mc_invertY','0')==='1',
   volume:      parseInt(_ls.get('mc_volume','80')),
   pixelRatio:  parseFloat(_ls.get('mc_pixelRatio', isMobile?'0.75':'1.0')),
@@ -173,30 +169,61 @@ function applySettings(){
 function saveSettings(){
   _ls.set('mc_renderDist',SETTINGS.renderDist);
   _ls.set('mc_sensitivity',SETTINGS.sensitivity);
+  _ls.set('mc_stickSensitivity',SETTINGS.stickSensitivity);
   _ls.set('mc_invertY',SETTINGS.invertY?'1':'0');
   _ls.set('mc_volume',SETTINGS.volume);
   _ls.set('mc_pixelRatio',SETTINGS.pixelRatio);
   _ls.set('mc_seed',SETTINGS.seed);
 }
 
-function openSettings(){
-  document.getElementById('settings-panel').classList.add('open');
-  // Sync UI
-  var rd=document.getElementById('s-render-dist');
-  rd.value=SETTINGS.renderDist;document.getElementById('s-render-dist-val').textContent=SETTINGS.renderDist;
-  var sens=document.getElementById('s-sens');
-  sens.value=SETTINGS.sensitivity;document.getElementById('s-sens-val').textContent=SETTINGS.sensitivity+'×';
-  document.getElementById('s-invert-y').checked=SETTINGS.invertY;
-  var vol=document.getElementById('s-volume');
-  vol.value=SETTINGS.volume;document.getElementById('s-volume-val').textContent=SETTINGS.volume+'%';
-  var pr=document.getElementById('s-pixel-ratio');
-  pr.value=SETTINGS.pixelRatio;document.getElementById('s-pixel-ratio-val').textContent=SETTINGS.pixelRatio+'×';
-  var seedEl=document.getElementById('s-seed');
-  if(seedEl&&SETTINGS.seed)seedEl.value=SETTINGS.seed;
-  syncModeButtons();
+const optionsPanel=document.getElementById('settings-panel');
+const fields={renderDist:'render-dist',sensitivity:'sens',stickSensitivity:'stick',volume:'volume',pixelRatio:'pixel-ratio'};
+const optionInput=id=>document.getElementById('s-'+id);
+let chosenMode,committedVolume,statusTimer;
+function chooseMode(mode){
+  chosenMode=mode;
+  for(const name of ['survival','creative'])
+    optionInput('mode-'+name).setAttribute('aria-pressed',String(name===mode));
+  optionInput('mode-hint').textContent=mode==='creative'?
+    'Double appui sur Sauter pour voler. Maintiens Sauter pour monter ou Accroupi pour descendre.':
+    'Trouve de l’eau, chasse et construis un abri pour survivre au froid et aux ennemis.';
 }
-function closeSettings(){document.getElementById('settings-panel').classList.remove('open');}
-
+function paintRange(el){
+  const n=el.valueAsNumber;
+  const label=el.id==='s-pixel-ratio'?Math.round(n*100):n;
+  const text=label.toLocaleString('fr-FR')+el.dataset.unit;
+  document.getElementById(el.id+'-val').textContent=text;
+  el.setAttribute('aria-valuetext',text);
+  el.style.setProperty('--fill',100*(n-el.min)/(el.max-el.min)+'%');
+}
+function selectCategory(tab){
+  for(const button of optionsPanel.querySelectorAll('[role=tab]')){
+    const current=tab===button;
+    button.setAttribute('aria-selected',String(current));
+    button.tabIndex=current?0:-1;
+    document.getElementById(button.getAttribute('aria-controls')).hidden=!current;
+  }
+  optionsPanel.querySelector('.opt-pages').scrollTop=0;
+}
+function openSettings(){
+  if(optionsPanel.open)return;
+  committedVolume=SETTINGS.volume;
+  for(const [key,id] of Object.entries(fields)){
+    const el=optionInput(id);
+    el.value=SETTINGS[key];paintRange(el);
+  }
+  optionInput('invert-y').checked=SETTINGS.invertY;
+  optionInput('seed').value=SETTINGS.seed||'';
+  optionsPanel.querySelector('.opt-session').hidden=!gameStarted;
+  document.getElementById('settings-saved-msg').textContent='';
+  chooseMode(gameMode);
+  selectCategory(document.getElementById('opt-play'));
+  optionsPanel.showModal();
+}
+function closeSettings(){
+  SETTINGS.volume=committedVolume;
+  optionsPanel.close();
+}
 // ── Marqueur de mort ────────────────────────────────────────
 var _deathMarker=null;
 var DEATH_LOOT_DURATION=1200;
