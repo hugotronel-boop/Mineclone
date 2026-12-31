@@ -209,7 +209,14 @@ function updateBreaking(dt){
   if(blockType===B_WOOD&&true){
     var below=getBlock(bx,by-1,bz);
     var isBase=below===B_GRASS||below===B_DIRT||below===B_SAND||below===B_GRAVEL||below===B_STONE||below===B_STUMP;
-    if(!isBase){crackMesh.visible=false;showPopup('🪓 Coupe à la base!',new THREE.Vector3(bx+0.5,by+1.5,bz+0.5));return;}
+    if(!isBase){
+      crackMesh.visible=false;
+      if(!breaking.hintUntil||performance.now()>breaking.hintUntil){
+        breaking.hintUntil=performance.now()+1800;
+        fbToast('Coupe à la base du tronc');
+      }
+      return;
+    }
   }
   if(bx!==breaking.bx||by!==breaking.by||bz!==breaking.bz){if(bx===breaking.savedBx&&by===breaking.savedBy&&bz===breaking.savedBz)breaking.resetTimer=0;else{breaking.progress=0;breaking._stage=-1;breaking._creaked=false;drawCrack._b=-1;}breaking.bx=bx;breaking.by=by;breaking.bz=bz;}
   var tool=INV[selectedSlot];breaking.progress+=dt*getToolMultiplier(tool?tool.id:0,blockType)/(BREAK_TIMES[blockType]||1.0);
@@ -907,27 +914,49 @@ function performBreakAction(){
   startBreaking();
   return false;
 }
-function refreshPlaceBtn(look){
-  const selected=INV[selectedSlot]?.id;
-  const ammo=selected===ITEM_BOW?'bow':selected===ITEM_SLING?'sling':'';
-  if(fieldHud.dataset.ammo!==ammo)fieldHud.dataset.ammo=ammo;
-  var btn=document.getElementById('btn-place');if(!btn)return;
-  if(_mountedRaft){btn.textContent='⛵';btn.title='Descendre du radeau';return;}
-  var hit=look&&look.bx!=null?getBlock(look.bx,look.by,look.bz):0;
-  if(hit===B_CHEST){btn.textContent='📦';btn.title='Ouvrir le coffre';return;}
-  if(hit===B_DOOR||hit===B_DOOR_TOP){btn.textContent='🚪';btn.title='Ouvrir / fermer';return;}
-  var id=INV[selectedSlot]&&INV[selectedSlot].id;
-  if(!id){btn.textContent='✋';btn.title='Utiliser';return;}
-  if(id===ITEM_FUR_COAT||id===ITEM_LEATHER_VEST||id===ITEM_WOOL_CLOAK){btn.textContent='🧥';btn.title='Porter';return;}
-  if(id===ITEM_BOAT){btn.textContent='🪵';btn.title='Poser le radeau';}
-  else if(id===ITEM_WATER_FILTER||id===ITEM_CANTEEN||id===ITEM_CANTEEN_WATER||id===ITEM_BOWL||id===ITEM_BOWL_WATER||id===ITEM_WATER_LAKE||id===ITEM_WATER_SEA||id===ITEM_WATER_FILTERED||id===ITEM_WATER_RAIN){btn.textContent='💧';btn.title='Utiliser';}
-  else if(id===ITEM_BONE){btn.textContent='🦴';btn.title='Engrais';}
-  else if(id===ITEM_FAT||id===ITEM_STEAK||id===ITEM_COOKED_MEAT||id===ITEM_COOKED_RABBIT||id===ITEM_COOKED_VENISON||id===ITEM_COOKED_CHICKEN||id===ITEM_COOKED_FISH||id===ITEM_BERRY||id===ITEM_MUSHROOM||id===ITEM_HERB||id===ITEM_BANDAGE||id===ITEM_ANTIDOTE){btn.textContent='🍖';btn.title='Utiliser';}
-  else if(id===ITEM_BOW||id===ITEM_SLING||id===ITEM_PEBBLE||id===ITEM_PEBBLE_POUCH){btn.textContent=id===ITEM_BOW?'🏹':'🪨';btn.title=id===ITEM_BOW?'Tirer':'Lancer';}
-  else if(id===ITEM_FISHING_ROD){btn.textContent='🎣';btn.title='Pêcher';}
-  else if(ITEM_TO_BLOCK[id]||id<20){btn.textContent='🧱';btn.title='Placer';}
-  else {btn.textContent='✋';btn.title='Utiliser';}
+// The displayed action follows the priority of the use handler.
+const fieldActions=new Map();
+function registerAction(symbol,title,...ids){
+  for(const id of ids)fieldActions.set(id,[symbol,title]);
 }
+registerAction('bow','Tirer',ITEM_BOW);
+registerAction('sling','Lancer',ITEM_SLING,ITEM_PEBBLE);
+registerAction('food','Manger',ITEM_STEAK,ITEM_COOKED_MEAT,ITEM_BERRY,ITEM_BERRY_TOXIC,ITEM_MUSHROOM,ITEM_MUSHROOM_TOXIC,ITEM_FAT,ITEM_COOKED_RABBIT,ITEM_COOKED_VENISON,ITEM_COOKED_CHICKEN,ITEM_COOKED_FISH);
+registerAction('water','Boire',ITEM_WATER_RAIN,ITEM_WATER_FILTERED,ITEM_WATER_LAKE,ITEM_WATER_SEA,ITEM_CANTEEN_WATER,ITEM_BOWL_WATER);
+registerAction('filter','Filtrer',ITEM_WATER_FILTER);
+registerAction('heal','Se soigner',ITEM_HERB,ITEM_BANDAGE,ITEM_ANTIDOTE);
+registerAction('boat','Poser le radeau',ITEM_BOAT);
+registerAction('sprout','Fertiliser',ITEM_BONE);
+registerAction('fish','Pêcher',ITEM_FISHING_ROD);
+const blockActions=new Map([
+  [B_DOOR,['door','Ouvrir ou fermer']],[B_DOOR_TOP,['door','Ouvrir ou fermer']],
+  [B_CHEST,['chest','Ouvrir le coffre']],[B_TENT,['sleep','Dormir']],[B_BED,['sleep','Dormir']],
+  [B_GRILL,['fire','Cuire']],[B_CAMPFIRE,['fire','Utiliser le feu']],
+  [B_WATER_COLLECTOR,['water','Collecteur']],[B_WATER_COLLECTOR_FULL,['water','Collecteur']]
+]);
+function fieldIcon(node,symbol,title){
+  if(node.dataset.symbol!==symbol){
+    node.dataset.symbol=symbol;
+    node.querySelector('use').setAttribute('href','#glyph-'+symbol);
+  }
+  if(node.title!==title){node.title=title;node.setAttribute('aria-label',title);}
+}
+function refreshPlaceBtn(look){
+  const id=INV[selectedSlot]?.id;
+  const ammo=id===ITEM_BOW?'bow':id===ITEM_SLING?'sling':'';
+  if(fieldHud.dataset.ammo!==ammo)fieldHud.dataset.ammo=ammo;
+  const button=document.getElementById('btn-place');
+  if(_mountedRaft)return fieldIcon(button,'boat','Descendre du radeau');
+  const held=fieldActions.get(id);
+  if(held)return fieldIcon(button,...held);
+  const target=look?.bx!=null&&blockActions.get(getBlock(look.bx,look.by,look.bz));
+  if(target)return fieldIcon(button,...target);
+  if(id===ITEM_CANTEEN||id===ITEM_BOWL)return fieldIcon(button,'water','Remplir');
+  if(id===ITEM_FUR_COAT||id===ITEM_LEATHER_VEST||id===ITEM_WOOL_CLOAK)return fieldIcon(button,'wear','Porter');
+  if(id&&(ITEM_TO_BLOCK[id]||id<20))return fieldIcon(button,'block','Placer');
+  fieldIcon(button,'hand','Utiliser');
+}
+
 function updateRafts(dt){
   for(var i=0;i<_rafts.length;i++){
     var r=_rafts[i], wy=waterTopY(r.pos.x,r.pos.z);
@@ -1184,7 +1213,7 @@ function doPlace(px2,py2,pz2){var it=INV[selectedSlot];if(!it||!it.id)return;var
 // ── Joystick ───────────────────────────────────────────────
 var joystick={active:false,dx:0,dy:0,id:-1,bx:0,by:0},jZone=document.getElementById('joystick-zone'),jBase=document.getElementById('joystick-base'),jKnob=document.getElementById('joystick-knob'),jBR=jBase.getBoundingClientRect();
 var _mobileSprint=false,_jLastTap=0,_jLocked=false,_jLockedDx=0,_jLockedDy=0;
-function setJoyLock(on){_jLocked=on;var btn=document.getElementById('btn-lock');if(on){_jLockedDx=joystick.dx;_jLockedDy=joystick.dy;btn.textContent='🔒';btn.classList.add('locked');}else{_jLockedDx=0;_jLockedDy=0;btn.textContent='🔓';btn.classList.remove('locked');btn.style.display='none';joystick.dx=0;joystick.dy=0;jKnob.style.transform='translate(-50%,-50%)';}}
+function setJoyLock(on){_jLocked=on;var btn=document.getElementById('btn-lock');if(on){_jLockedDx=joystick.dx;_jLockedDy=joystick.dy;fieldIcon(btn,'lock','Déverrouiller la marche');btn.classList.add('locked');}else{_jLockedDx=0;_jLockedDy=0;fieldIcon(btn,'unlock','Verrouiller la marche');btn.classList.remove('locked');btn.style.display='none';joystick.dx=0;joystick.dy=0;jKnob.style.transform='translate(-50%,-50%)';}}
 document.getElementById('btn-lock').addEventListener('pointerdown',function(e){e.stopPropagation();setJoyLock(!_jLocked);});
 function setMobileSprint(on){_mobileSprint=on;jBase.style.borderColor=on?'rgba(255,180,0,0.8)':'rgba(255,255,255,0.25)';jBase.style.background=on?'rgba(255,150,0,0.15)':'rgba(255,255,255,0.1)';}
 function endJoy(){joystick.active=false;if(!_jLocked){joystick.dx=0;joystick.dy=0;jKnob.style.transform='translate(-50%,-50%)';document.getElementById('btn-lock').style.display='none';}}
@@ -1200,7 +1229,7 @@ camZone.addEventListener('touchend',endCam,{passive:false});camZone.addEventList
 // Mouse events
 var _mobileActionUsed=false,placeTimer=null;
 document.addEventListener('mousedown',function(e){
-  if(!gameStarted||optionsPanel.open||e.target.closest?.('#field-hud,#hotbar,#btn-map,#btn-settings-hud,#btn-inv-mobile,#action-btns,#block-arrows'))return;
+  if(!gameStarted||optionsPanel.open||e.target.closest?.('#field-hud,#hotbar,#btn-map,#btn-settings-hud,#btn-inv-mobile,#action-btns,#block-arrows,#field-actions,#btn-lock'))return;
   if(invOpen||lootModalOpen)return;if(_mobileActionUsed){_mobileActionUsed=false;return;}if(e.button===0){performBreakAction();}if(e.button===2){if(!mouseLocked){_mouseRightDown=true;_lastMouseX=e.clientX;_lastMouseY=e.clientY;
     var _curSlotNL=INV[selectedSlot];
     if(_curSlotNL&&(_curSlotNL.id===ITEM_SLING||_curSlotNL.id===ITEM_PEBBLE)){slingStartCharge();return;}

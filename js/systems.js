@@ -701,7 +701,7 @@ function updateCooking(dt){
   _cookTimer+=dt;
   var pct=Math.min(100,Math.round(_cookTimer/COOK_TIME*100));
   document.getElementById('cook-progress-fill').style.width=pct+'%';
-  document.getElementById('cook-progress-label').textContent='🍖 Cuisson... '+pct+'%';
+  document.getElementById('cook-progress-label').textContent='Cuisson · '+pct+'%';
   if(_cookTimer>=COOK_TIME){
     // Cuisson terminée
     _cookActive=false;_cookTimer=0;

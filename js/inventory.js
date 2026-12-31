@@ -467,6 +467,7 @@ function syncHotbar(){if(typeof updateAmmoHud==='function')updateAmmoHud();if(ty
     // Quantité
     var slotEl=document.querySelector('.slot[data-slot="'+h+'"]');
     if(slotEl){
+      slotEl.classList.toggle('vacant',!itemId);
       var qEl=slotEl.querySelector('.hb-qty');
       var qty=INV[h].qty;
       if(INV[h].id===ITEM_PEBBLE_POUCH||INV[h].id===ITEM_QUIVER)qty=INV[h].ammo||0;
@@ -486,7 +487,8 @@ function selectSlot(n){
   selectedSlot=n;if(typeof fbUpdateToolVM==='function')fbUpdateToolVM();if(typeof refreshPlaceBtn==='function')refreshPlaceBtn();
   var bn=document.getElementById('block-name');
   var itemId=INV[selectedSlot]?INV[selectedSlot].id:0;
-  if(itemId&&bn){bn.textContent=BNAMES[itemId]||'';bn.style.opacity=1;setTimeout(function(){bn.style.opacity=0;},1500);}
+  if(bn)clearTimeout(bn._fade);
+  if(itemId&&bn){bn.textContent=BNAMES[itemId]||'';bn.style.opacity=1;bn._fade=setTimeout(function(){bn.style.opacity=0;},1500);}
   else if(bn)bn.style.opacity=0;
 }
 document.querySelectorAll('.slot').forEach(function(s){

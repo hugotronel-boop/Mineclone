@@ -2565,3 +2565,106 @@ body:not(.hud-details) [data-ammo="sling"] #ammo-quiver{display:none!important}
  #btn-crouch{grid-area:2/1}
  #btn-place{grid-area:2/2}
 }
+
+/* Hautes cimes — laiton patiné, ardoise et repères ivoire */
+body.ingame{
+ --field-gold:#ffda8e;
+ --field-panel:linear-gradient(155deg,#233639e8,#071116d9 72%);
+ --rim:inset 0 1px #fff3cc2e,inset 0 -2px #0810116b,0 2px 6px #02090652;
+ --field-edge:#ffe7b86e;
+}
+#crosshair::before,#crosshair::after{content:none}
+#mine-ring{width:38px;height:38px;margin:-7px;opacity:0;transition:opacity .12s}
+#mine-ring.mining{opacity:1}
+#crosshair-dot{background:#fffae8;border:0;box-shadow:0 0 0 1px #040d11a8,0 1px 5px #0008}
+#field-hud #survival-bars{border-radius:8px 14px 14px 8px;border-color:var(--field-edge);
+ box-shadow:var(--rim);padding:10px 12px 10px 10px;gap:6px}
+#survival-bars .vital i{height:6px;border-radius:1px;background:#020b0ed4;box-shadow:0 1px #fff4d82b;
+ transform:skewX(-15deg)}
+#survival-bars .vital i:before{border-radius:1px;background:
+ repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#15171977 calc(20% - 1px) 20%),
+ linear-gradient(#fff5,transparent 45%,#0002),var(--ink);box-shadow:inset -1px 0 #fff7}
+#survival-bars #hearts-row i:before{background:linear-gradient(90deg,#b73533,#ff7162);box-shadow:inset 0 1px #ffb69e99,inset -2px 0 #ffd6b3}
+#hearts-row svg{filter:drop-shadow(0 0 4px #ff523955)}
+#field-hud #vital-warning:not(:empty){border-radius:3px;border-left:2px solid #ff8863;background:linear-gradient(90deg,#621919f2,#300d0dc7)}
+.hud-details #field-hud{background:linear-gradient(145deg,#14272bf7,#050c10fa);
+ border-top:2px solid var(--field-gold);border-radius:5px}
+.hud-details #field-hud #survival-bars{padding:10px 0 4px;border:0;box-shadow:none;background:none;width:100%}
+.hud-details #field-hud #btn-hud-edit.visible{font-weight:700;color:#191d1b;background:linear-gradient(120deg,#ffdfa0,#c69349)}
+body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
+ border-radius:50%;box-shadow:var(--rim);border-color:var(--field-edge)}
+body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock,.arrow-btn){
+ transition:scale .13s ease-out,box-shadow .16s,border-color .16s}
+body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock,.arrow-btn):active{
+ scale:.91;border-color:var(--field-gold);box-shadow:inset 0 1px 13px #d5ab674d,0 0 12px #ffc14a4d}
+#action-btns .action-btn,#btn-lock,.arrow-btn{
+ background:radial-gradient(ellipse at 38% 12%,#354643c2,#0d1d21ba 55%,#040c10ce);
+ border:1px solid var(--field-edge);box-shadow:var(--rim);color:#fff4d9}
+#action-btns #btn-place{color:#ffdc95;border-color:#efc577b8;
+ background:radial-gradient(ellipse at 42% 0%,#8d703fd9,#30281ad1 70%);box-shadow:var(--rim),inset 0 0 0 3px #241e19b8,inset 0 0 0 4px #ebc17755}
+#action-btns #btn-place svg{width:45%;height:45%}
+#action-btns #btn-place:active,#btn-lock.locked,#action-btns #btn-crouch.on{
+ background:linear-gradient(135deg,#ffe4a3,#c49346);color:#1f2420;border-color:#fff1b7}
+#btn-lock svg{width:22px;height:22px;pointer-events:none}
+#joystick-base{box-shadow:inset 0 0 16px #04131750,0 0 0 4px #020a0b24;border-color:#fff1c685}
+#joystick-base:before{content:"";position:absolute;inset:5px;border:1px dashed #fff4d454;border-radius:50%}
+#joystick-knob{background:radial-gradient(ellipse at 44% 15%,#fffcdebe,#edddbd77);
+ box-shadow:inset 0 1px #fff7,0 2px 7px #0004}
+#hotbar-row-main{padding:3px;gap:3px;border-radius:9px;background:linear-gradient(#07151991,#040a0dd9);
+ border:1px solid #edcd8b52;box-shadow:0 3px 12px #0004}
+#hotbar-row-main .slot{border:1px solid #f5e1bb38;border-radius:5px;
+ background:linear-gradient(150deg,#40505396,#09171bba);box-shadow:inset 0 1px #fff2;transition:translate .16s,border-color .16s}
+#hotbar-row-main .slot.vacant:not(.active){border-color:#fff1c51f;background:#06131750;box-shadow:none}
+#hotbar-row-main .slot.active{translate:0 -3px;border-color:#ffdf8e;
+ background:radial-gradient(ellipse at 50% 100%,#936029e8,#352c20ec 90%);
+ box-shadow:inset 0 0 0 1px #e6b9687a,0 0 9px #edba5561,0 2px 2px #0004}
+#hotbar-row-main .slot.active:after{width:6px;height:6px;background:#ffdd92;bottom:-4px;transform:rotate(45deg);border:1px solid #644927}
+#hotbar-row-main canvas{filter:drop-shadow(0 1px 1px #0007)}
+#block-name{bottom:calc(var(--hud-above,74px) - 13px);padding:2px 12px;background:linear-gradient(90deg,transparent,#061013dc 14% 86%,transparent);color:#fff1c8}
+#fb-toasts{top:calc(var(--field-top) + 56px);right:var(--field-right);max-width:48vw;gap:5px;z-index:28}
+#fb-toasts .fb-toast{display:flex;align-items:center;gap:8px;max-width:100%;
+ font:600 12px/1.3 system-ui;color:#fff4dc;border:none;border-right:2px solid var(--field-gold);
+ background:linear-gradient(90deg,#07111596,#0b191df2);border-radius:4px 0 0 4px;padding:5px 10px;min-height:32px;
+ opacity:1;transform:none;animation:notifyIn .18s ease-out;transition:opacity .2s,transform .2s}
+#fb-toasts .fb-toast.leaving{opacity:0;transform:translateX(10px)}
+.fb-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-toast b{color:var(--field-gold);font-variant-numeric:tabular-nums}
+.fb-toast b:empty{display:none}
+.fb-toast canvas{width:24px;height:24px;image-rendering:pixelated}
+@keyframes notifyIn{from{opacity:0;transform:translateX(12px)}}
+#field-actions:not([hidden]){position:fixed;left:50%;top:calc(50% + 35px);transform:translateX(-50%);
+ display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px;width:min(90vw,460px);
+ z-index:42;pointer-events:none}
+#field-actions .field-prompt,#field-actions #cook-progress-bar{
+ position:static;transform:none;animation:none;border-radius:6px;border:1px solid #efcd857d;
+ background:var(--field-panel);box-shadow:var(--rim);color:#fff4d8;font:650 12px system-ui}
+#field-actions .field-prompt{padding:0 12px;line-height:42px;text-shadow:0 1px 2px #0006;touch-action:manipulation}
+#field-actions .field-prompt svg{width:18px;height:18px;color:var(--field-gold);vertical-align:middle;margin-right:6px;pointer-events:none}
+#field-actions .field-prompt span{vertical-align:middle;pointer-events:none}
+#field-actions .field-prompt:active{border-color:#ffdd98;background:#604524;scale:.96}
+#field-actions #water-float-btn svg{color:#86dcff}
+#field-actions #cook-ready-btn svg{color:#b4ed9a}
+#field-actions #cook-progress-bar{width:120px;padding:7px 10px}
+#cook-progress-fill{height:3px;background:linear-gradient(90deg,#be863f,#ffdf94)}
+#cook-progress-label{font:600 11px system-ui;color:var(--field-gold);padding-top:5px}
+@media(pointer:coarse){
+ #block-name{bottom:calc(var(--hud-above) - 15px)}
+ #action-btns{bottom:calc(var(--hud-above) + 6px)}
+ .hud-details #action-btns,#action-btns:has(.hud-draggable){bottom:calc(var(--hud-above) + 56px)}
+ #block-arrows{bottom:calc(var(--hud-above) + 6px)}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #field-actions:not([hidden]){width:min(54vw,460px);top:calc(50% + 24px)}
+ #field-actions .field-prompt{padding-inline:9px;line-height:36px}
+ #fb-toasts{max-width:32vw}
+}
+@media(prefers-reduced-motion:reduce){
+ body.ingame :is(#action-btns .action-btn,#btn-lock,#btn-map,#btn-inv-mobile,#btn-settings-hud,#hotbar-row-main .slot,#mine-ring,.fb-toast){transition:none;animation:none}
+}
+
+@media(max-height:420px) and (orientation:landscape){
+ #field-actions:not([hidden]){flex-wrap:nowrap;width:calc(100vw - 290px);gap:4px}
+ #field-actions .field-prompt{padding:0 10px}
+ #field-actions .field-prompt span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #field-actions .field-prompt svg{margin:0}
+}

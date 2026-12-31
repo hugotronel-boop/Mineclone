@@ -773,14 +773,13 @@ function updatePebbles(){
   btn._mush=kind==='mush'?best:null;
   btn._ammo=kind==='ammo'?best:null;
   btn._berry=kind==='berry'?best:null;
-  btn.innerHTML=kind==='berry'?'&#x1F347; Cueillir':kind==='mush'?'&#x1F344; Ramasser':kind==='ammo'?(best.id===ITEM_ARROW?'&#x1F3F9; Ramasser':'&#x1FAA8; Ramasser'):'&#x1FAA8; Ramasser';
-  var wp=new THREE.Vector3((kind==='mush'||kind==='berry')?best.x+0.5:best.x,((kind==='mush'||kind==='berry')?best.y:best.y)+0.35,(kind==='mush'||kind==='berry')?best.z+0.5:best.z);
-  var sv=wp.clone().project(camera);
-  btn.style.display='block';
-  if(sv.z<1){
-    btn.style.left=(sv.x*0.5+0.5)*window.innerWidth+'px';
-    btn.style.top=(1-(sv.y*0.5+0.5))*window.innerHeight+'px';
+  const symbol=kind==='ammo'?(best.id===ITEM_ARROW?'arrow':'stone'):kind==='pebble'?'stone':kind;
+  if(btn.dataset.symbol!==symbol){
+    const label=kind==='berry'?'Cueillir':'Ramasser';
+    fieldIcon(btn,symbol,label);
+    btn.querySelector('span').textContent=label;
   }
+  btn.style.display='block';
 }
 function spawnInitialAnimals(){var pcx=Math.floor(player.pos.x/CHUNK_SIZE),pcz=Math.floor(player.pos.z/CHUNK_SIZE);for(var ddx=-RENDER_DIST;ddx<=RENDER_DIST;ddx++)for(var ddz=-RENDER_DIST;ddz<=RENDER_DIST;ddz++)trySpawnAnimalsInChunk(pcx+ddx,pcz+ddz);if(typeof spawnPebblesInChunk==='function')spawnPebblesInChunk(pcx+ddx,pcz+ddz);}
 

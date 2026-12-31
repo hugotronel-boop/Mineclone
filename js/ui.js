@@ -270,12 +270,33 @@ function fbShake(mag){
 function fbVibrate(ms){
   try{if(navigator.vibrate)navigator.vibrate(ms||10);}catch(e){}
 }
-function fbToast(text){
-  var host=document.getElementById('fb-toasts');if(!host)return;
-  var el=document.createElement('div');el.className='fb-toast';el.textContent=text;
-  host.appendChild(el);
-  setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},1200);
+// Pool successive pickups of the same item, with a maximum of three lines.
+function fbToast(text,item=0,amount=0){
+  const host=document.getElementById('fb-toasts');
+  if(!host)return;
+  let row=Array.from(host.children).find(n=>item?n._item===item:n._label===text&&!n._item);
+  if(!row){
+    row=document.createElement('div');row.className='fb-toast';
+    row._item=item;row._label=text;row._amount=0;
+    if(item){
+      const icon=document.createElement('canvas');
+      paintItemToCanvas(icon,item,32);
+      row.appendChild(icon);
+    }
+    const label=document.createElement('span');label.textContent=text;
+    row.appendChild(label);
+    row._count=document.createElement('b');row.appendChild(row._count);
+    host.appendChild(row);
+    if(host.children.length>3)host.firstElementChild.remove();
+  }
+  row._amount+=amount;
+  if(item)row._count.textContent='+'+row._amount;
+  clearTimeout(row._fade);clearTimeout(row._remove);
+  row.classList.remove('leaving');
+  row._fade=setTimeout(()=>row.classList.add('leaving'),1350);
+  row._remove=setTimeout(()=>row.remove(),1600);
 }
+
 function fbPulse(id){
   var el=document.getElementById(id);if(!el)return;
   el.classList.remove('fb-pulse');void el.offsetWidth;el.classList.add('fb-pulse');
@@ -422,7 +443,7 @@ function fbBreak(blockType,bx,by,bz){
   fbVibrate(k==='ore'?24:12);
   fbSpawnParticles(bx+0.5,by+0.5,bz+0.5,k, k==='ore'?16:10, {big:true,spread:4,up:1.5});
   fbFlash(bx+0.5,by+0.5,bz+0.5,0xffffff,0.12);
-  if(k==='ore')fbToast('+ '+ (BNAMES[blockType]||'Minerai'));
+  // Les quantités sont affichées au ramassage effectif.
 }
 
 function fbPlace(px,py,pz,blockId){
@@ -549,10 +570,10 @@ function fbUpdate(dt){
       if(dist<0.45){
         var took=dr.qty, left=leftoverGive(dr.id,dr.qty,true);
         if(left>=took){dr.magnet=false;dr.vx=0;dr.vz=0;continue;}
+        fbToast(BNAMES[dr.id]||'Objet',dr.id,took-left);
         if(left>0){dr.qty=left;dr.magnet=false;continue;}
         playSoundPickup();
-        fbToast('+' + took + ' ' + (BNAMES[dr.id]||''));
-        fbPulse('block-name');
+
         if(_fbGroup)_fbGroup.remove(dr.mesh);
         FB.drops.splice(d,1);
         continue;
@@ -774,6 +795,15 @@ function updateFlames(){
     }
   });
 }
+const mineRing=document.getElementById('mine-ring'),mineFill=document.getElementById('mine-fill');
+function updateMineRing(){
+  const amount=breaking.active&&crackMesh.visible&&!invOpen&&!lootModalOpen&&!mapOpen?
+    Math.round(breaking.progress*100):0;
+  if(mineRing._amount===amount)return;
+  mineRing._amount=amount;
+  mineRing.classList.toggle('mining',amount>0);
+  mineFill.setAttribute('stroke-dashoffset',String(100-amount));
+}
 function animate(now){
   requestAnimationFrame(animate);
   if(window.Coop?.active)Coop.frame(now);
@@ -784,7 +814,13 @@ function animate(now){
     if(gameStarted){updateChunks();updateChunkVisibility();}
     return;
   }
-  if(!gameStarted||((invOpen||lootModalOpen||wallChoiceOpen)&&!_sleeping))return;
+  if(!gameStarted||((invOpen||lootModalOpen||wallChoiceOpen)&&!_sleeping)){
+    if(gameStarted){
+      document.getElementById('field-actions').hidden=true;
+      mineRing.classList.remove('mining');mineRing._amount=0;
+    }
+    return;
+  }
   var dt=Math.min((now-lastTime)/1000,0.05);lastTime=now;
   fpsBuf.push(1/dt);if(fpsBuf.length>20)fpsBuf.shift();
   if(now-lastFPSt>500){document.getElementById('fps').textContent=Math.round(fpsBuf.reduce(function(a,b){return a+b;},0)/fpsBuf.length);lastFPSt=now;}
@@ -948,65 +984,28 @@ function animate(now){
   document.getElementById('mode-hud').textContent=isCreative()?'✈️ Créatif':'⚔️ Survie';
   if(!invOpen){var _look=raycast();if(typeof refreshPlaceBtn==='function')refreshPlaceBtn(_look);}
   
+  updateMineRing();
   orientDrops();
   renderer.render(scene,camera,now);
 
-  // Loot float btn
-  // ── Bouton cuire (feu proche + viande crue en main) ───────
-  var cfBtn2=document.getElementById('cook-float-btn');
-  var crBtn=document.getElementById('cook-ready-btn');
-  if(cfBtn2&&!invOpen&&!lootModalOpen&&!_cookActive){
-    var slot2=INV[selectedSlot];
-    var hasRaw=slot2&&slot2.id&&COOK_MAP[slot2.id];
-    var firePos2=hasRaw?isNearFire():null;
-    if(firePos2&&!_cookReadyId){
-      var _fsv=firePos2.clone().project(camera);
-      cfBtn2.style.display='block';
-      cfBtn2.style.left=(_fsv.z<1?(_fsv.x*0.5+0.5)*window.innerWidth:window.innerWidth/2)+'px';
-      cfBtn2.style.top=(_fsv.z<1?((-_fsv.y*0.5+0.5)*window.innerHeight):window.innerHeight*0.5)+'px';
-      cfBtn2._rawId=slot2.id;
-      cfBtn2._cookedId=COOK_MAP[slot2.id];
-      cfBtn2._firePos=firePos2;
-    } else {
-      cfBtn2.style.display='none';
-    }
-  } else if(cfBtn2&&(_cookActive||_cookReadyId)){
-    cfBtn2.style.display='none';
+  // The target stays in the world. The touch target stays within reach.
+  const prompts=document.getElementById('field-actions');
+  const blocked=invOpen||lootModalOpen||mapOpen||HUD_EDIT_MODE||document.getElementById('chest-modal').classList.contains('open');
+  if(prompts.hidden!==blocked)prompts.hidden=blocked;
+  if(blocked)return;
+  const cook=document.getElementById('cook-float-btn');
+  const raw=INV[selectedSlot]?.id;
+  const nearbyFire=!_cookActive&&!_cookReadyId&&raw&&COOK_MAP[raw]&&isNearFire();
+  cook.style.display=nearbyFire?'block':'none';
+  if(nearbyFire){
+    cook._rawId=raw;cook._cookedId=COOK_MAP[raw];cook._firePos=nearbyFire;
   }
-  // Positionner bouton récupérer
-  if(crBtn&&crBtn._firePos&&_cookReadyId){
-    var _rsv=crBtn._firePos.clone().project(camera);
-    crBtn.style.left=(_rsv.z<1?(_rsv.x*0.5+0.5)*window.innerWidth:window.innerWidth/2)+'px';
-    crBtn.style.top=(_rsv.z<1?((-_rsv.y*0.5+0.5)*window.innerHeight):window.innerHeight*0.5)+'px';
-  }
-
-  // ── Bouton boire eau proche ─────────────────────────────
-  var wfBtn=document.getElementById('water-float-btn');
-  if(wfBtn&&!invOpen&&!lootModalOpen){
-    var nearWater=isNearWater(2);
-    var waterWorldPos=nearWater?nearestWaterPos(2):null;
-    if(nearWater&&waterWorldPos){
-      var _wsv=waterWorldPos.clone().project(camera);
-      if(_wsv.z<1){
-        wfBtn.style.display='block';
-        wfBtn.style.left=(_wsv.x*0.5+0.5)*window.innerWidth+'px';
-        wfBtn.style.top=((-_wsv.y*0.5+0.5)*window.innerHeight)+'px';
-      } else {
-        // Eau visible mais derrière — afficher centré
-        wfBtn.style.display='block';
-        wfBtn.style.left='50%';
-        wfBtn.style.top='65%';
-      }
-    } else {
-      wfBtn.style.display='none';
-    }
-  } else if(wfBtn){
-    wfBtn.style.display='none';
-  }
+  const water=document.getElementById('water-float-btn');
+  water.style.display=isNearWater(2)&&nearestWaterPos(2)?'block':'none';
 
   var floatBtn=document.getElementById('loot-float-btn'),nearestDying=null,nearestDist=Infinity;
   for(var _ai=0;_ai<animals.length;_ai++){var _a=animals[_ai];if(!_a.dying||!_a.loot||_a.loot.length===0)continue;var _dx=player.pos.x-_a.pos.x,_dz=player.pos.z-_a.pos.z,_d=Math.sqrt(_dx*_dx+_dz*_dz);if(_d<8&&_d<nearestDist){nearestDist=_d;nearestDying=_a;}}
-  if(nearestDying&&!lootModalOpen){var _wp=new THREE.Vector3(nearestDying.mesh.position.x,nearestDying.mesh.position.y+1.8,nearestDying.mesh.position.z),_sv=_wp.clone().project(camera);if(_sv.z<1){floatBtn.style.display='block';floatBtn.style.left=(_sv.x*0.5+0.5)*window.innerWidth+'px';floatBtn.style.top=((-_sv.y*0.5+0.5)*window.innerHeight)+'px';floatBtn._animal=nearestDying;}else floatBtn.style.display='none';}else floatBtn.style.display='none';
+  if(nearestDying&&!lootModalOpen){var _wp=new THREE.Vector3(nearestDying.mesh.position.x,nearestDying.mesh.position.y+1.8,nearestDying.mesh.position.z),_sv=_wp.clone().project(camera);if(_sv.z<1){floatBtn.style.display='block';floatBtn._animal=nearestDying;}else floatBtn.style.display='none';}else floatBtn.style.display='none';
 
   var cfBtn=document.getElementById('chest-float-btn');
   if(cfBtn)cfBtn.style.display='none';
