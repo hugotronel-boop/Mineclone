@@ -125,6 +125,15 @@ complet, construction, manette.
   impossible. Le compteur sur le bouton tirer affiche le total
   utilisable, en rouge à 0. Même règle en mode Créatif.
 
+## Points de départ aléatoires
+
+Chaque nouvelle partie solo démarre au hasard (50/50) sur l'un des deux
+points de l'archipel : la forêt du nord-est de la grande île, ou le
+nord-ouest de la petite île de l'ouest. Le point tiré est mémorisé dans
+la sauvegarde : Continuer reprend la position sauvegardée et le respawn
+après la mort ramène à ce point de départ (sauf lit / tente, prioritaires
+comme avant). Le multijoueur garde son point d'arrivée partagé.
+
 ## Lancer en local
 
 Servir le dossier en HTTP (les `<script src>` ne marchent pas en `file://`

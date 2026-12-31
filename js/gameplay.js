@@ -1501,6 +1501,48 @@ window.addEventListener("load",function(){
   });
 })();
 
+// Deux points de départ de l'archipel (ronds rouges dessinés par Hugo sur
+// la carte 1188 × 832, convertis avec le repère de l'Atlas :
+// x = u·2800/1188 − 1360, z = v·2800/1188 − 980).
+// Nord-est de la grande île (u≈770, v≈188) et nord-ouest de la petite
+// île de l'ouest (u≈79, v≈515), à ~180 blocs du campement D.
+// Chaque nouvelle partie solo tire l'un des deux au hasard (50/50) ;
+// le point tiré devient _worldSpawn, donc il est sauvegardé (worldSpawn),
+// repris tel quel par Continuer et réutilisé au respawn après la mort
+// (le lit / la tente gardent la priorité, comme avant).
+var SPAWN_POINTS=[
+  {name:'nord-est',x:454,z:-536,yaw:Math.PI*0.75},   // face au sud-ouest, vers l'intérieur
+  {name:'ouest',x:-1175,z:235,yaw:-Math.PI*0.75}     // face au sud-est, vers l'intérieur
+];
+var _spawnChoice=null;
+function pickNewGameSpawn(){
+  var p=SPAWN_POINTS[Math.random()<0.5?0:1];
+  var lastChunk=null;
+  // Colonne dégagée au plus près du point : terre ferme hors lac, pente
+  // douce, rien au-dessus de la tête (pas de tronc ni de canopée basse).
+  for(var r=0;r<=24;r++){
+    for(var dz=-r;dz<=r;dz++)for(var dx=-r;dx<=r;dx++){
+      if(Math.max(Math.abs(dx),Math.abs(dz))!==r)continue;
+      var x=p.x+dx,z=p.z+dz,h=getH(x,z);
+      if(h<=SEA_LEVEL||isLake(x,z))continue;
+      if(Math.abs(getH(x+1,z)-h)>2||Math.abs(getH(x-1,z)-h)>2||
+         Math.abs(getH(x,z+1)-h)>2||Math.abs(getH(x,z-1)-h)>2)continue;
+      var ck=Math.floor(x/CHUNK_SIZE)+','+Math.floor(z/CHUNK_SIZE);
+      if(ck!==lastChunk){genChunk(Math.floor(x/CHUNK_SIZE),Math.floor(z/CHUNK_SIZE));lastChunk=ck;}
+      var ground=getBlock(x,h-1,z);
+      if(!ground||ground===B_WATER||ground===B_LEAF||ground===B_WOOD)continue;
+      var clear=true;
+      for(var y=h;y<=h+4;y++)if(getBlock(x,y,z)){clear=false;break;}
+      if(!clear)continue;
+      _worldSpawn={x:x+0.5,y:h+3,z:z+0.5};
+      _spawnChoice={name:p.name,x:x,z:z,h:h,dx:dx,dz:dz};
+      player.yaw=p.yaw;player.pitch=0;
+      return true;
+    }
+  }
+  return false; // aucun sol sûr : spawnPlayer garde son tirage historique
+}
+
 function hideOverlayAndBoot(loadSave){
   pauseMenuBg();
   if(gameStarted){
@@ -1523,6 +1565,9 @@ function hideOverlayAndBoot(loadSave){
     CAVE_NET.open={};CAVE_NET.conn={};CAVE_NET.rooms={};
     CAVE_NET.entrances=[];CAVE_NET.camps=[];CAVE_NET.safes=[];CAVE_NET.loots=[];CAVE_NET.campSpawns=[];
     genChunk._villages=null;genChunk._villageSpawns=null;
+    // Nouvelle partie solo : spawn aléatoire sur l'un des deux points de
+    // l'archipel. Le multijoueur garde son point d'arrivée partagé.
+    if(!Coop.active)pickNewGameSpawn();
   }
   var saveLoaded=false;
   if(loadSave){
