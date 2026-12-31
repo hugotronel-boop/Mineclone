@@ -16,6 +16,7 @@ var CHUNK_SIZE=16,CHUNK_HEIGHT=256,RENDER_DIST=isMobile?2:4;
 var _wasInWater=false;
 var GRAVITY=-25,JUMP_FORCE=7.1,MOVE_SPEED=5,SEA_LEVEL=20;
 var gameMode='survival'; // 'survival' | 'creative' (switch dans les paramètres)
+var introPlaying=false; // vidéo d'intro en cours (Nouvelle partie uniquement, non zappable)
 function isCreative(){return gameMode==='creative';}
 var SPRINT_SPEED=MOVE_SPEED*1.7,_sprintDrainTimer=0,_actionDrainTimer=0,_heldTorchTimer=0;
 

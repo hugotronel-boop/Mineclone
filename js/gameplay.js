@@ -1489,11 +1489,88 @@ function hideOverlayAndBoot(loadSave){
     throw err;
   }
 }
+// ── Vidéo d'intro : Nouvelle partie uniquement, non zappable ──
+// Le monde se génère derrière, gameplay et musique en pause (introPlaying,
+// voir animate() dans ui.js et _musicTick() dans audio.js). Filet
+// anti-écran-noir : si la vidéo échoue, la partie démarre quand même.
+var _introWatchdog=null,_introLastT=0,_introStuckSince=0;
+function _introFinish(){
+  if(!introPlaying)return;
+  introPlaying=false;
+  if(_introWatchdog){clearInterval(_introWatchdog);_introWatchdog=null;}
+  var ov=document.getElementById('intro-overlay');
+  var v=document.getElementById('intro-video');
+  if(v){try{v.pause();}catch(e){}}
+  if(ov){
+    ov.classList.add('fade');
+    setTimeout(function(){ov.classList.remove('on');ov.classList.remove('fade');},480);
+  }
+  if(typeof _musicTick==='function')_musicTick();
+}
+function playIntroThenBoot(){
+  if(introPlaying)return;
+  var ov=document.getElementById('intro-overlay');
+  var v=document.getElementById('intro-video');
+  if(!ov||!v){hideOverlayAndBoot(false);return;}
+  introPlaying=true;
+  ov.classList.remove('fade');
+  ov.classList.add('on');
+  v.controls=false;
+  v.muted=false;
+  v.volume=1;
+  if(!v.getAttribute('src'))v.setAttribute('src','video/intro.mp4');
+  try{v.currentTime=0;}catch(e){}
+  // play() enchaîné dans le geste du tap : autorisation autoplay sonore iOS.
+  var p=null;
+  try{p=v.play();}catch(e){p=null;_introFinish();}
+  if(p&&p.catch)p.catch(function(){_introFinish();});
+  // Monde généré derrière la vidéo, gameplay figé tant qu'introPlaying.
+  hideOverlayAndBoot(false);
+  // Filet : lecture bloquée (réseau/format) → on ne reste pas sur du noir.
+  _introLastT=0;_introStuckSince=Date.now();
+  _introWatchdog=setInterval(function(){
+    if(!introPlaying||document.hidden)return;
+    if(v.currentTime>_introLastT+0.05){_introLastT=v.currentTime;_introStuckSince=Date.now();}
+    else if(Date.now()-_introStuckSince>20000)_introFinish();
+  },1000);
+}
+(function(){
+  var ov=document.getElementById('intro-overlay');
+  var v=document.getElementById('intro-video');
+  if(!ov||!v)return;
+  v.addEventListener('ended',_introFinish);
+  v.addEventListener('error',_introFinish);
+  // Non zappable : aucun tap/clic/drag ne met en pause ni ne saute.
+  ['touchstart','touchmove','touchend','pointerdown','pointerup','mousedown','click','contextmenu'].forEach(function(ev){
+    ov.addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();},{passive:false});
+  });
+  document.addEventListener('keydown',function(e){
+    if(!introPlaying)return;
+    e.preventDefault();e.stopPropagation();
+  },true);
+  document.addEventListener('visibilitychange',function(){
+    if(!introPlaying)return;
+    if(document.hidden){try{v.pause();}catch(e){}}
+    else{
+      _introStuckSince=Date.now();
+      var p=null;
+      try{p=v.play();}catch(e){_introFinish();}
+      if(p&&p.catch)p.catch(function(){_introFinish();});
+    }
+  });
+})();
 window.startGame=function(e){
   try{
     if(e&&e.preventDefault){e.preventDefault();e.stopPropagation();}
-    hideOverlayAndBoot(false);
+    if(introPlaying)return;
+    playIntroThenBoot();
   }catch(err){
+    introPlaying=false;
+    if(_introWatchdog){clearInterval(_introWatchdog);_introWatchdog=null;}
+    var ov=document.getElementById('intro-overlay');
+    if(ov)ov.classList.remove('on');
+    var iv=document.getElementById('intro-video');
+    if(iv){try{iv.pause();}catch(e2){}}
     try{alert('Erreur lancement: '+err.message);}catch(e2){}
     console.error(err);
   }

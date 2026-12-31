@@ -775,7 +775,14 @@ function updateFlames(){
   });
 }
 function animate(now){
-  requestAnimationFrame(animate);if(!gameStarted||((invOpen||lootModalOpen||wallChoiceOpen)&&!_sleeping))return;
+  requestAnimationFrame(animate);
+  if(introPlaying){
+    // Vidéo d'intro : monde généré derrière, gameplay/temps/jauges figés.
+    lastTime=now;
+    if(gameStarted){updateChunks();updateChunkVisibility();}
+    return;
+  }
+  if(!gameStarted||((invOpen||lootModalOpen||wallChoiceOpen)&&!_sleeping))return;
   var dt=Math.min((now-lastTime)/1000,0.05);lastTime=now;
   fpsBuf.push(1/dt);if(fpsBuf.length>20)fpsBuf.shift();
   if(now-lastFPSt>500){document.getElementById('fps').textContent=Math.round(fpsBuf.reduce(function(a,b){return a+b;},0)/fpsBuf.length);lastFPSt=now;}

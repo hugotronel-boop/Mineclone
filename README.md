@@ -61,6 +61,16 @@ d'ambiance ou de piste se fait en fondu enchaîné de 3 secondes. La
 musique se met en pause au retour au menu et quand l'onglet est caché,
 puis reprend où elle en était.
 
+## Vidéo d'intro
+
+Au lancement d'une **nouvelle partie** (et uniquement à ce moment-là :
+jamais au menu, sur Continuer ou après une mort), la vidéo
+`video/intro.mp4` (34 s, 1280×720, H.264 + AAC, ~7,9 Mio) se joue en
+plein écran avec le son, **sans possibilité de la zapper**. Le monde se
+génère derrière, gameplay et musique en pause ; à la fin de la vidéo, la
+partie démarre et la musique d'ambiance prend le relais. Si la vidéo
+échoue à se charger, la partie démarre quand même.
+
 ## Fidélité au code d'origine
 
 - Aucune ligne de code modifiée. En remettant les morceaux bout à bout (et la

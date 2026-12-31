@@ -294,6 +294,7 @@ function _musicOnEnded(i){
 }
 function _musicTick(){
   var wanted=(typeof gameStarted!=='undefined'&&gameStarted)
+             &&(typeof introPlaying==='undefined'||!introPlaying)
              &&(typeof _audioInitialized!=='undefined'&&_audioInitialized)
              &&!document.hidden;
   _musicWanted=wanted;

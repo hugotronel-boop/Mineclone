@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=crea1">
+<link rel="stylesheet" href="css/style.css?v=intro1">
 
 </head>
 <body>
@@ -376,6 +376,11 @@
 
   <div id="controls-hint">ZQSD/WASD &middot; Shift: Courir &middot; Clic droit maintenu: Cam&eacute;ra &middot; Clic G: D&eacute;truire &middot; F: Placer &middot; E: Inventaire</div>
 
+  <!-- Vidéo d'intro : Nouvelle partie uniquement, non zappable -->
+  <div id="intro-overlay" aria-hidden="true">
+    <video id="intro-video" preload="none" playsinline webkit-playsinline disablepictureinpicture></video>
+  </div>
+
   <!-- Écran titre -->
   <div id="overlay">
     <div id="overlay-content" style="margin-block:auto">
@@ -405,7 +410,7 @@
   </div>
 
 <script src="js/engine.js?v=detail1"></script>
-<script src="js/core.js?v=crea1"></script>
+<script src="js/core.js?v=intro1"></script>
 <script src="js/textures.js?v=relief1"></script>
 <script src="js/world.js?v=detail1"></script>
 <script src="js/player.js?v=detail1"></script>
@@ -413,11 +418,11 @@
 <script src="js/inventory.js?v=cimes1"></script>
 <script src="js/interactions.js?v=crea1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=crea1"></script>
+<script src="js/gameplay.js?v=intro1"></script>
 <script src="js/save.js?v=crea1"></script>
 <script src="js/systems.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/ui.js?v=crea1"></script>
+<script src="js/audio.js?v=intro1"></script>
+<script src="js/ui.js?v=intro1"></script>
 
 </body>
 </html>
