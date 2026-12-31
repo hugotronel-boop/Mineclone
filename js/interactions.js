@@ -530,6 +530,7 @@ function toggleDoor(bx,by,bz){
   var k=doorKey(bx,by,bz);
   if(!_doorState[k])_doorState[k]={dir:0,open:false};
   _doorState[k].open=!_doorState[k].open;
+  if(window.Coop?.active)trackBlockChange(bx,by,bz,B_DOOR);
   rebuildC(Math.floor(bx/CHUNK_SIZE),Math.floor(bz/CHUNK_SIZE));
   if(_ac){_beep(_doorState[k].open?420:280,0.08,'square',0.08);}
   showPopup(_doorState[k].open?'Porte ouverte':'Porte fermée',new THREE.Vector3(bx+0.5,by+1.6,bz+0.5));

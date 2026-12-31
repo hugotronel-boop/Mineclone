@@ -776,6 +776,7 @@ function updateFlames(){
 }
 function animate(now){
   requestAnimationFrame(animate);
+  if(window.Coop?.active)Coop.frame(now);
   if(optionsPanel.open){lastTime=now;return;}
   if(introPlaying){
     // Vidéo d'intro : monde généré derrière, gameplay/temps/jauges figés.

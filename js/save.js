@@ -15,7 +15,8 @@ function showSaveIndicator(msg){
   _saveIndicatorTimeout=setTimeout(function(){el.classList.remove('visible');},2500);
 }
 
-function saveGame(manual){
+function saveGame(manual,coopSnapshot=false){
+  if(window.Coop?.active&&!coopSnapshot){if(manual)Coop.manual();return false;}
   if(!gameStarted)return;
   try{
     // Blocs modifiés : différentiel vs génération procédurale
@@ -54,7 +55,7 @@ function saveGame(manual){
       },
       slot:selectedSlot,
       // Blocs modifiés (différentiel)
-      blocks:_serializeModifiedBlocks(),
+      blocks:coopSnapshot?[]:_serializeModifiedBlocks(),
       // Mode de jeu
       mode:(gameMode==='creative'?'creative':'survival'),
       // Seed
@@ -64,6 +65,7 @@ function saveGame(manual){
       builds:{d:_buildDir,r:_buildRoot,w:_buildWin,b:_blockDir},
       openedChests:(function(){var a=[];if(_openedChests)_openedChests.forEach(function(k){a.push(k);});return a;})()
     };
+    if(coopSnapshot){delete save.builds;delete save.doors;return save;}
     const raw=JSON.stringify(save);
     _ls.set(SAVE_KEY,raw);
     if(_ls.get(SAVE_KEY,null)!==raw)throw new Error('Écriture de la sauvegarde impossible');
@@ -91,6 +93,7 @@ var _modifiedBlocksEnabled=false;
 function trackBlockChange(wx,wy,wz,newType){
   if(!_modifiedBlocksEnabled)return;
   _modifiedBlocks[wx+','+wy+','+wz]=newType;
+  if(window.Coop?.active)Coop.dirty(wx,wy,wz);
 }
 
 function _serializeModifiedBlocks(){
@@ -113,11 +116,9 @@ function hasSave(key=SAVE_KEY){
   }catch(e){return false;}
 }
 
-function loadGame(){
+function loadGame(snapshot){
   try{
-    var raw=_ls.get(SAVE_KEY,null);
-    if(!raw||raw.length<10)return false;
-    var save=JSON.parse(raw);
+    var save=snapshot||JSON.parse(_ls.get(SAVE_KEY,null));
     if(!save||save.v!==1)return false;
     if(save.seed!==undefined&&save.seed!==null)SEED=save.seed;
 
@@ -200,6 +201,7 @@ function loadGame(){
 }
 
 function deleteSave(){
+  if(window.Coop?.active)return;
   _ls.set(SAVE_KEY,'');
   _modifiedBlocks={};
   showSaveIndicator('🗑 Partie supprimée');

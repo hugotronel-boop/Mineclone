@@ -2352,3 +2352,26 @@ display: none !important;
   #action-btns { display: grid; grid-template-columns: repeat(2,44px); gap: 6px; }
   #joystick-zone { min-height: calc(var(--hud-above) + 96px); }
 }
+
+/* Coopération */
+#multi-info {width:min(410px,94vw);max-height:92dvh;overflow:auto;touch-action:pan-y;
+ background:linear-gradient(145deg,#14272af7,#080f13fa),url(../video/menu-poster.jpg) center/cover;
+ box-shadow:0 12px 80px #000b;padding:clamp(14px,4vh,30px)}
+#multi-info::backdrop {background:#02090ec9}
+#multi-heading {text-transform:uppercase;letter-spacing:.1em;font-size:23px}
+#multi-info label {display:block;text-align:left;color:#e3c28a;font-size:14px}
+#multi-info input,#multi-info button,#settings-box #mc-copy {
+ display:block;width:100%;padding:11px 8px;min-height:44px;background:#081214;
+ color:#f8edd6;border:1px solid #aa9565;font:600 16px system-ui;margin:6px 0 16px;touch-action:manipulation}
+#multi-info input {user-select:text;-webkit-user-select:text;text-align:center}
+#multi-info #mc-create {background:#efc474;color:#171d1d}
+#multi-info #mc-join,#settings-box #mc-copy {background:#483923;color:#ffdfa3}
+#multi-info small {color:#bfcac9;display:block;font-size:12px;line-height:1.45}
+#multi-info form button {border:none;background:none;margin:6px 0 0}
+#mc-message {color:#ffd992;margin-bottom:8px;font-size:14px}
+#mc-online:not([hidden]) {display:block;font-size:11px;color:#ffdb8d}
+#mc-session:not([hidden]) {margin-top:12px}
+#settings-box #mc-copy {user-select:text;-webkit-user-select:text}
+#settings-box .mode-switch button:disabled {cursor:default}
+.mc-tag {position:fixed;z-index:22;background:#08161acc;color:#ffe1a3;font:600 12px system-ui;
+ padding:3px 8px;transform:translate(-50%,-100%);pointer-events:none;border-bottom:1px solid #dda858}

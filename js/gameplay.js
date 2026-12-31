@@ -1277,10 +1277,12 @@ document.getElementById('btn-next').addEventListener('pointerdown',function(e){e
     status('Réglages appliqués');
   });
   click('btn-settings-save',()=>{
+    if(Coop.active){Coop.manual();return;}
     if(saveGame(true))closeSettings();
     else status('Échec de la sauvegarde');
   });
   click('btn-settings-mainmenu',()=>{
+    if(Coop.active){Coop.leave();return;}
     if(!saveGame(false)){status('Échec de la sauvegarde');return;}
     gameStarted=false;
     window.location.reload();
@@ -1449,7 +1451,7 @@ function hideOverlayAndBoot(loadSave){
   applySettings();
   _fogMapBounds=archipelago?{wx0:-1360,wx1:1440,wz0:-980,wz1:980}:{wx0:-900,wx1:1400,wz0:-900,wz1:900};
   if(!loadSave){
-    SEED=(SETTINGS.seed&&SETTINGS.seed>0)?SETTINGS.seed:9359;
+    SEED=Coop.active?Coop.seed:(SETTINGS.seed&&SETTINGS.seed>0)?SETTINGS.seed:9359;
     CAVE_NET.ready=false;
     CAVE_NET.open={};CAVE_NET.conn={};CAVE_NET.rooms={};
     CAVE_NET.entrances=[];CAVE_NET.camps=[];CAVE_NET.safes=[];CAVE_NET.loots=[];CAVE_NET.campSpawns=[];
@@ -1461,7 +1463,9 @@ function hideOverlayAndBoot(loadSave){
     if(!saveLoaded)throw new Error('Sauvegarde illisible');
   }
   _modifiedBlocksEnabled=true;
+  if(Coop.active)Coop.prepare();
   spawnPlayer();showHudEditBtn();
+  if(Coop.active)Coop.restore();
   spawnInitialAnimals();updateBars();initWeatherCanvas();
   if(saveLoaded){
     var raw=_ls.get(SAVE_KEY,null);
@@ -1618,7 +1622,7 @@ document.getElementById('startBtn').addEventListener('click',function(e){
 });
 document.getElementById('continueBtn').addEventListener('click',window.continueGame);
 document.getElementById('multiBtn').addEventListener('click',function(){
-  document.getElementById('multi-info').showModal();
+  Coop.menu();
 });
 document.getElementById('canvas').addEventListener('click',function(){if(!gameStarted||invOpen||isMobile)return;if(mouseLocked)return;document.getElementById('canvas').requestPointerLock();});
 document.addEventListener('pointerlockerror',function(){setTracking(true);});

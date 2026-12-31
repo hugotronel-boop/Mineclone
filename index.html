@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=guide1">
+<link rel="stylesheet" href="css/style.css?v=coop1">
 
 </head>
 <body>
@@ -36,7 +36,7 @@
     <div id="ammo-quiver" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas><b>0</b></div>
     <div id="equip-worn" class="ammo-ico" style="display:none"><canvas width="32" height="32"></canvas></div>
   </div>
-  <div id="info">
+  <div id="info"><span id="mc-online" hidden></span>
     <span id="fps">60</span> FPS<br>
     <span id="pos"></span><br>
     <span id="daytime-hud"></span> &nbsp;<span id="weather-hud"></span><br>
@@ -155,6 +155,7 @@
           <div class="opt-seed"><label for="s-seed">Graine du monde <small>Prochaine partie</small></label>
             <input id="s-seed" type="number" inputmode="numeric" min="1" max="2147483647" placeholder="9359">
           </div>
+          <div id="mc-session" hidden><button id="mc-copy">Copier le code</button><p id="mc-roster"></p></div>
           <div class="opt-session" hidden><button id="btn-settings-save">Sauvegarder</button><button id="btn-settings-mainmenu">Menu principal</button></div>
         </section>
         <section id="page-video" role="tabpanel" aria-labelledby="opt-video" hidden>
@@ -361,7 +362,13 @@
       </details>
       <dialog id="multi-info" aria-labelledby="multi-heading" style="pointer-events:auto">
         <strong id="multi-heading">Multijoueur</strong>
-        <p>Bientôt disponible</p>
+        <p>Archipel partagé · 8 joueurs maximum</p>
+        <label>Pseudo<input id="mc-nick" maxlength="18" placeholder="Ton nom" autocomplete="off"></label>
+        <button id="mc-create">Créer un monde</button>
+        <label>Code du monde<input id="mc-code" maxlength="30" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocapitalize="characters" spellcheck="false"></label>
+        <button id="mc-join">Rejoindre / reprendre</button>
+        <div id="mc-message" role="status"></div>
+        <small>Garde le code entre amis. Ta progression est liée au pseudo sur ce navigateur. La connexion directe peut révéler ton IP aux participants.</small>
         <form method="dialog"><button>Retour</button></form>
       </dialog>
     </div>
@@ -384,13 +391,14 @@
 <script src="js/player.js?v=guide1"></script>
 <script src="js/item-icons.js?v=art1"></script>
 <script src="js/inventory.js?v=cimes1"></script>
-<script src="js/interactions.js?v=crea1"></script>
+<script src="js/interactions.js?v=coop1"></script>
 <script src="js/mobs.js?v=forest1"></script>
-<script src="js/gameplay.js?v=guide1"></script>
-<script src="js/save.js?v=crea1"></script>
+<script src="js/gameplay.js?v=coop1"></script>
+<script src="js/save.js?v=coop1"></script>
 <script src="js/systems.js?v=guide1"></script>
 <script src="js/audio.js?v=menu-music1"></script>
-<script src="js/ui.js?v=guide1"></script>
+<script src="js/coop.js?v=coop1"></script>
+<script src="js/ui.js?v=coop1"></script>
 
 </body>
 </html>
