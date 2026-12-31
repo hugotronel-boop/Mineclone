@@ -148,7 +148,7 @@ document.getElementById('loot-float-btn').addEventListener('pointerdown',functio
 document.getElementById('loot-modal').addEventListener('pointerdown',function(e){if(e.target===this){closeLootModal();activeLoot=null;}});
 
 // ── Breaking ───────────────────────────────────────────────
-var BREAK_TIMES={};BREAK_TIMES[B_GRASS]=0.75;BREAK_TIMES[B_DIRT]=0.75;BREAK_TIMES[B_STONE]=7.5;BREAK_TIMES[B_SAND]=0.75;BREAK_TIMES[B_WOOD]=3.0;BREAK_TIMES[B_LEAF]=0.3;BREAK_TIMES[B_WATER]=Infinity;BREAK_TIMES[B_SNOW]=0.15;BREAK_TIMES[B_GRAVEL]=0.9;BREAK_TIMES[B_COAL]=7.5;BREAK_TIMES[B_IRON]=7.5;BREAK_TIMES[B_TORCH]=0.1;BREAK_TIMES[B_FENCE]=2.0;BREAK_TIMES[B_DOOR]=2.0;BREAK_TIMES[B_DOOR_TOP]=2.0;BREAK_TIMES[B_STAIRS]=2.0;BREAK_TIMES[B_CAMPFIRE]=1.0;BREAK_TIMES[B_CHEST]=2.0;BREAK_TIMES[B_GRILL]=1.5;BREAK_TIMES[B_TENT]=1.5;BREAK_TIMES[B_BED]=1.2;
+var BREAK_TIMES={};BREAK_TIMES[Airwreck.id]=7.5;BREAK_TIMES[B_GRASS]=0.75;BREAK_TIMES[B_DIRT]=0.75;BREAK_TIMES[B_STONE]=7.5;BREAK_TIMES[B_SAND]=0.75;BREAK_TIMES[B_WOOD]=3.0;BREAK_TIMES[B_LEAF]=0.3;BREAK_TIMES[B_WATER]=Infinity;BREAK_TIMES[B_SNOW]=0.15;BREAK_TIMES[B_GRAVEL]=0.9;BREAK_TIMES[B_COAL]=7.5;BREAK_TIMES[B_IRON]=7.5;BREAK_TIMES[B_TORCH]=0.1;BREAK_TIMES[B_FENCE]=2.0;BREAK_TIMES[B_DOOR]=2.0;BREAK_TIMES[B_DOOR_TOP]=2.0;BREAK_TIMES[B_STAIRS]=2.0;BREAK_TIMES[B_CAMPFIRE]=1.0;BREAK_TIMES[B_CHEST]=2.0;BREAK_TIMES[B_GRILL]=1.5;BREAK_TIMES[B_TENT]=1.5;BREAK_TIMES[B_BED]=1.2;
 BREAK_TIMES[B_BERRY_BUSH]=0.4;BREAK_TIMES[B_BERRY_EMPTY]=0.4;BREAK_TIMES[B_MUSHROOM_BLOCK]=0.3;BREAK_TIMES[B_HERB_BLOCK]=0.2;BREAK_TIMES[B_NETTLES]=0.2;BREAK_TIMES[B_STUMP]=2.5;BREAK_TIMES[B_SAPLING]=0.3;
 var TOOL_HACHE=[B_WOOD,B_LEAF,B_FENCE,B_DOOR,B_STAIRS],TOOL_PIOCHE=[B_STONE,B_COAL,B_IRON,B_TORCH];
 function getToolMultiplier(itemId,blockType){if(!itemId)return 1.0;var isH=TOOL_HACHE.indexOf(blockType)>=0,isP=TOOL_PIOCHE.indexOf(blockType)>=0;if(itemId===ITEM_AXE_WOOD)return isH?2.0:1.2;if(itemId===ITEM_AXE_STONE)return isH?4.0:1.5;if(itemId===ITEM_AXE_IRON)return isH?8.0:2.0;if(itemId===ITEM_PICK_WOOD)return isP?2.0:1.2;if(itemId===ITEM_PICK_STONE)return isP?4.0:1.5;if(itemId===ITEM_PICK_IRON)return isP?8.0:2.0;if(itemId===ITEM_SPEAR||itemId===ITEM_CLUB||itemId===ITEM_BOW)return 1.3;return 1.0;}
@@ -1502,7 +1502,7 @@ window.addEventListener("load",function(){
 })();
 
 // Petite île de l’ouest, repère (79, 515) sur la carte 1188 × 832.
-const SOLO_START={name:'ouest',x:-1175,z:235,yaw:-Math.PI*0.75};
+const SOLO_START={name:'ouest',x:-1175,z:235,yaw:-Math.PI+Math.atan2(5,11)};
 var _spawnChoice=null;
 function pickNewGameSpawn(){
   var p=SOLO_START;
@@ -1562,7 +1562,8 @@ function hideOverlayAndBoot(loadSave){
     CAVE_NET.open={};CAVE_NET.conn={};CAVE_NET.rooms={};
     CAVE_NET.entrances=[];CAVE_NET.camps=[];CAVE_NET.safes=[];CAVE_NET.loots=[];CAVE_NET.campSpawns=[];
     genChunk._villages=null;genChunk._villageSpawns=null;
-    if(!Coop.active)pickNewGameSpawn();
+    Airwreck.enabled=!Coop.active;
+    if(Airwreck.enabled)pickNewGameSpawn();
   }
   var saveLoaded=false;
   if(loadSave){

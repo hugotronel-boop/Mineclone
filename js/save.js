@@ -43,6 +43,7 @@ function saveGame(manual,coopSnapshot=false){
       // Cycle jour/nuit
       dayTime:Math.round(dayTime),
       spawn:_spawnPoint.x!==null?{x:_spawnPoint.x,y:_spawnPoint.y||null,z:_spawnPoint.z,bx:_spawnPoint.bx,by:_spawnPoint.by,bz:_spawnPoint.bz,kind:_spawnPoint.kind}:null,
+      wreck:Airwreck.enabled,
       worldSpawn:_worldSpawn.x!==null?{x:_worldSpawn.x,y:_worldSpawn.y,z:_worldSpawn.z}:null,
       // Inventaire
       inv:INV.map(function(s){return{i:s.id,q:s.qty,a:s.ammo||0};}),
@@ -120,6 +121,7 @@ function loadGame(snapshot){
   try{
     var save=snapshot||JSON.parse(_ls.get(SAVE_KEY,null));
     if(!save||save.v!==1)return false;
+    Airwreck.enabled=save.wreck===true&&!Coop.active;
     if(save.seed!==undefined&&save.seed!==null)SEED=save.seed;
 
     // Restaurer position

@@ -993,6 +993,7 @@ function genChunk(cx,cz){
   if(!sites.ruins)sites.ruins=ruinSites(sites);
   const ruin=sites.ruins.get(key);
   if(ruin)genRuin(data,idx,ruin.h,cx,cz,ruin.kind);
+  Airwreck.generate(data,ox,oz,idx);
   // Appliquer les blocs modifiés (sauvegarde) sur ce chunk
   if(_modifiedBlocks){
     var cs2=CHUNK_SIZE,ch2=CHUNK_HEIGHT;
@@ -1765,7 +1766,7 @@ function tickWaterFlow(){
 }
 function rebuildC(cx,cz,refreshOnly){var key=ckey(cx,cz),old=chunkMeshes.get(key);if(old)scene.remove(old);chunkMeshes.delete(key);buildMesh(cx,cz,refreshOnly);}
 
-function isTransp(b){return b===B_AIR||b===B_WATER||b===B_LEAF||b===B_BERRY_BUSH||b===B_BERRY_EMPTY||b===B_MUSHROOM_BLOCK||b===B_HERB_BLOCK||b===B_NETTLES||b===B_SAPLING||b===B_FENCE||b===B_DOOR||b===B_DOOR_TOP||b===B_CHEST||b===B_GRILL||b===B_TENT||b===B_WATER_COLLECTOR||b===B_WATER_COLLECTOR_FULL||b===B_STAIRS||b===B_BED||b===B_CAMPFIRE||b===B_TORCH||b===B_WALL||b===B_FLOOR||b===B_ROOF||b===B_WALL_NARROW;}
+function isTransp(b){return b===Airwreck.id||b===B_AIR||b===B_WATER||b===B_LEAF||b===B_BERRY_BUSH||b===B_BERRY_EMPTY||b===B_MUSHROOM_BLOCK||b===B_HERB_BLOCK||b===B_NETTLES||b===B_SAPLING||b===B_FENCE||b===B_DOOR||b===B_DOOR_TOP||b===B_CHEST||b===B_GRILL||b===B_TENT||b===B_WATER_COLLECTOR||b===B_WATER_COLLECTOR_FULL||b===B_STAIRS||b===B_BED||b===B_CAMPFIRE||b===B_TORCH||b===B_WALL||b===B_FLOOR||b===B_ROOF||b===B_WALL_NARROW;}
 
 // Grille des cubes opaques avec une bordure d'un voxel, diagonales comprises.
 // La même bordure sert à la visibilité et à l'occlusion des sommets.
@@ -2175,6 +2176,7 @@ function buildMesh(cx,cz,refreshOnly){
   var wP=[],wU=[],wB=[],wI=[],wC=0;
 
   meshSolidVoxels(cx,cz,maxY,bkt);
+  Airwreck.draw(data,bkt);
   const props=campParts.get(data);
   if(props)for(const [at,part] of props){
     if(data[at]===(part.support??(part.type==='fire'?B_CAMPFIRE:B_FENCE))){
@@ -2250,7 +2252,7 @@ function buildMesh(cx,cz,refreshOnly){
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
-    var tex=b.face==='camp'?campArt.texture():b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
+    var tex=b.face==='wreck'?Airwreck.texture():b.face==='camp'?campArt.texture():b.face.startsWith('bark')?canopy.bark(+b.face[4]):b.face==='canopy'?canopy.texture():b.face==='plant'?wildPlants.texture():SurfaceNoise.mapChunk(b,base,SEED);
     var geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(b.pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));
