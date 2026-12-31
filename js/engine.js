@@ -219,7 +219,6 @@ var THREE = (function () {
     #endif
     uniform float uFogNear, uFogFar;
     varying mediump vec2 vUV;
-    varying mediump vec3 vTerrain;
     varying mediump float vFog, vBr, vAO;
     #ifdef RELIEF
     attribute vec3 aT, aB;
@@ -234,7 +233,6 @@ var THREE = (function () {
       #endif
       vFog=clamp((gl_Position.w-uFogNear)/(uFogFar-uFogNear),0.,1.);
       vUV=aUV;
-      vTerrain=world.xyz/128.;
       vBr=aBr;
       vAO=aAO;
       #ifdef RELIEF
@@ -250,7 +248,6 @@ var THREE = (function () {
     uniform vec3 uFogColor;
     uniform float uUseColor, uAmbient;
     varying vec2 vUV;
-    varying mediump vec3 vTerrain;
     varying float vFog, vBr, vAO;
     #ifdef RELIEF
     uniform sampler2D uNormalMap;
@@ -341,13 +338,12 @@ var THREE = (function () {
     void main(){
       vec4 col=uColor;
       if(uUseColor>1.5){
-        vec3 p=vTerrain*128.;
-        vec2 plane=vec2(p.x-p.z,p.y+.5*(p.x+p.z));
-        vec2 grain=texture2D(uTex,plane*.125).rg-.5;
-        vec3 cell=abs(fract(p)-.5);
-        float edge=.5-max(min(cell.x,cell.y),min(max(cell.x,cell.y),cell.z));
-        float detail=1.+(dot(grain,vec2(.26,.4))-.12*(1.-smoothstep(.0,.06,edge)))*(1.-vFog);
-        col=vec4(vec3(vUV,vBr)*detail*clamp(1.+uAmbient,.035,1.),1.);
+        // Coordonnées locales par face pour préserver la précision sur mobile.
+        float tile=floor(vAO*255.+.5);
+        vec2 origin=vec2(mod(tile,8.),floor(tile*.125));
+        vec2 texel=clamp(fract(vUV),vec2(.016),vec2(.984));
+        vec3 color=texture2D(uTex,(origin+texel)*.125).rgb;
+        col=vec4(color*clamp(vBr+uAmbient,0.,1.),1.);
       }else if(uUseColor<.5){
         col=texture2D(uTex,vUV);
         // L'occlusion atténue la lumière ambiante, avant les reflets et la torche.
@@ -660,7 +656,10 @@ var THREE = (function () {
       // Actualiser la grille lointaine dans les deux mêmes tampons GPU.
       if(landscape&&this._glBufs)bufs=this._glBufs;
       // Octet libre après la tangente. 0 à 40 % d'ombre, sans élargir le sommet.
-      if(geo.attributes.ao){
+      if(landscape){
+        const surface=geo.attributes.surface.array,bytes=new Uint8Array(interleaved.buffer);
+        for(let i=0;i<n;i++)bytes[32*i+27]=surface[i];
+      }else if(geo.attributes.ao){
         const ao=geo.attributes.ao.array,bytes=new Uint8Array(interleaved.buffer);
         for(let i=0;i<n;i++)bytes[32*i+27]=ao[i]*34;
       }
@@ -734,6 +733,8 @@ var THREE = (function () {
     traverse:function(fn){fn(this);for(var i=0;i<this.children.length;i++)this.children[i].traverse(fn);},
     _draw:function(gl,cam,loc,parent){
       if(!this.visible)return;
+      // Les régions hors champ peuvent encore projeter une ombre.
+      if(!loc.casting&&this.userData.bounds&&outsideView(this.userData.bounds,cam._vp))return;
       const model=modelMatrix(this,parent);
       for(const child of this.children)child._draw(gl,cam,loc,model);
     }

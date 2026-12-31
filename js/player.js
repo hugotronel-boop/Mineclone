@@ -132,14 +132,14 @@ function regenStamina(dt){
 // ── Paramètres ──────────────────────────────────────────────
 var _ls={get:function(k,d){try{var v=localStorage.getItem(k);return v!==null?v:d;}catch(e){return d;}},set:function(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
 var SETTINGS={
-  renderDist: parseInt(_ls.get('mc_renderDist', isMobile?'2':'4')),
+  renderDist: parseInt(_ls.get('mc_renderDist', isMobile?'3':'4')),
   sensitivity: parseFloat(_ls.get('mc_sensitivity','1.0')),
   invertY:     _ls.get('mc_invertY','0')==='1',
   volume:      parseInt(_ls.get('mc_volume','80')),
   pixelRatio:  parseFloat(_ls.get('mc_pixelRatio', isMobile?'0.75':'1.0')),
   seed:        parseInt(_ls.get('mc_seed','0'))||0
 };
-if(isMobile && SETTINGS.renderDist>3) SETTINGS.renderDist=Math.min(SETTINGS.renderDist,3);
+if(isMobile && SETTINGS.renderDist>4) SETTINGS.renderDist=4;
 if(typeof resizeRenderer==='function') resizeRenderer();
 
 function getResScale(){

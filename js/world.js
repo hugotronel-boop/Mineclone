@@ -2246,6 +2246,7 @@ function buildMesh(cx,cz,refreshOnly){
     }
   }
   var group=new THREE.Group();group.userData.cx=cx;group.userData.cz=cz;group.userData.chunkSize=CS;group.userData.flames=[];group.userData.minY=0;group.userData.maxY=maxY;
+  group.userData.bounds={x:ox+CS/2,z:oz+CS/2,y:maxY/2,r:CS/2+5,h:maxY/2+5};
   for(const b of batches){
     if(!b.cnt)continue;
     var base=TEX[b.id]?TEX[b.id][b.face]:null;
@@ -2656,6 +2657,33 @@ scene.add(group);chunkMeshes.set(key,group);if(gameStarted&&!refreshOnly){trySpa
 const horizon=(()=>{
   const active=new Map(),pool=[],samples=new Map();
   let material,last;
+  // Une planche commune pour conserver les textures sans multiplier les appels WebGL.
+  const surfaces=[B_GRASS,B_GRASS,B_DIRT,B_STONE,B_GRAVEL,B_SAND,B_SNOW,B_WATER,
+    B_WOOD,B_WOOD,B_LEAF,B_LEAF,B_LEAF,B_LEAF];
+  function atlas(){
+    const cv=document.createElement('canvas');
+    cv.width=cv.height=256;
+    const ctx=cv.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    const small=document.createElement('canvas');
+    const pen=small.getContext('2d');
+    surfaces.forEach((id,i)=>{
+      const x=(i%8)*32,y=Math.floor(i/8)*32;
+      const tint=['#467b25','#87b238','#176249','#bd4a14'][i-10];
+      ctx.fillStyle=tint||'#236abc';ctx.fillRect(x,y,32,32);
+      ctx.drawImage(TEX[id][i===1||i===9?'side':'top']._cv,x,y,32,32);
+      if(tint){ctx.globalAlpha=.54;ctx.fillStyle=tint;ctx.fillRect(x,y,32,32);ctx.globalAlpha=1;}
+      // Préfiltrer les motifs subpixel pour les niveaux éloignés.
+      for(let level=1;level<=3;level++){
+        const size=16>>level;
+        small.width=small.height=size;
+        pen.imageSmoothingQuality='high';
+        pen.drawImage(cv,x,y,32,32,0,0,size,size);
+        ctx.drawImage(small,x,y+level*64,32,32);
+      }
+    });
+    return new THREE.CanvasTexture(cv);
+  }
   function sample(x,z){
     const key=x+z*16384;
     let c=samples.get(key);
@@ -2665,16 +2693,10 @@ const horizon=(()=>{
     const cliff=t.biome==='mountain'&&h>(t.alpine?50:56);
     const snow=t.massif?t.snow:t.alpine&&(h>78||h>64&&r>.32);
     const rock=t.biome==='mountain'&&r>.38;
-    let color;
-    if(sea)color=0x2466bd;
-    else if(t.wood)color=0x986135;
-    else if(t.biome==='beach')color=0xedd28d;
-    else if(t.path)color=t.massif&&h>50||r>.74?0x918b84:0xeac88c;
-    else if(snow)color=0xf5faff;
-    else if(cliff||rock)color=r>.62?0x898788:0x9c948c;
-    else color=t.biome==='forest'?0x508638:0x6db342;
+    const color=sea?7:t.wood?8:t.biome==='beach'?5:t.path?(t.massif&&h>50||r>.74?4:5):
+      snow?6:cliff||rock?(r>.62?3:4):0;
     c={h:sea?Math.max(20,t.fall)-.125:h,color,
-      side:sea||t.wood||t.biome==='beach'?color:cliff||rock?0x818082:0x885738,
+      side:sea?7:t.wood?9:color===5?5:cliff||rock?3:2,
       tree:sea?null:naturalTree(x,z,h,t.biome),forest:t.biome==='forest',
       green:t.biome==='plain'||t.biome==='forest'};
     samples.set(key,c);
@@ -2682,17 +2704,19 @@ const horizon=(()=>{
   }
   function build(tile,mesh,lookup){
     const {x,z,s}=tile;
-    const pos=[],uv=[],br=[],indices=[];
+    const pos=[],uv=[],br=[],indices=[],surface=[];
+    const level=s===1?0:s===2?1:s<=4?2:3;
     let minY=Infinity,maxY=-Infinity;
     // Un rectangle par face visible. Les parois sont partagées entre les
     // deux colonnes et suivent la résolution la plus fine au raccord.
     function quad(a,y,b,u,v,w,color,light){
       minY=Math.min(minY,y,v);maxY=Math.max(maxY,y,v);
-      const k=br.length,l=light/255;
-      const r=(color>>16)*l,g=((color>>8)&255)*l,blue=(color&255)*l;
+      const k=br.length;
+      const width=u-a||w-b,height=y===v?w-b:v-y;
       if(y===v)pos.push(a,y,b,u,y,b,u,y,w,a,y,w);
       else pos.push(a,y,b,u,y,w,u,v,w,a,v,b);
-      for(let i=0;i<4;i++){uv.push(r,g);br.push(blue);}
+      uv.push(0,height,width,height,width,0,0,0);
+      for(let i=0;i<4;i++){br.push(light);surface.push(color+16*level);}
       indices.push(k,k+1,k+2,k,k+2,k+3);
     }
     function box(a,y,b,u,v,w,color){
@@ -2704,9 +2728,9 @@ const horizon=(()=>{
       if(n.h===c.h)return;
       const top=c.h>n.h?c:n;
       const base=Math.min(c.h,n.h),light=a===u?.85:.7;
-      const split=top.color===0xf5faff?Math.max(base,top.h-2):top.h;
+      const split=top.color===6?Math.max(base,top.h-2):top.color===0?Math.max(base,top.h-1):top.h;
       if(split>base)quad(a,base,b,u,split,w,top.side,light);
-      if(split<top.h)quad(a,split,b,u,top.h,w,top.color,light);
+      if(split<top.h)quad(a,split,b,u,top.h,w,top.color===0?1:top.color,light);
     }
     for(let i=0;i<16;i++)for(let j=0;j<16;j++){
       const a=x+i*s,b=z+j*s,u=a+s,w=b+s;
@@ -2725,15 +2749,23 @@ const horizon=(()=>{
       if(j===15)border(0,s,a,w,u,w);
       // Troncs et houppiers simplifiés, puis groupes d'arbres au loin.
       const r=hash(a,b,SEED+712);
-      if(s<=4&&c.tree){
-        const {top,kind}=c.tree;
-        const leaf=[0x457827,0x78a535,0x23614a,0xa84b1e][kind];
-        box(a,h,b,a+1,top,b+1,0x604126);
-        box(a-2,top-1,b-2,a+3,top+2,b+3,leaf);
-        box(a-1,top+2,b-1,a+2,top+4,b+2,leaf);
-      }else if(s>1&&c.green&&r<Math.min(.72,(c.forest?.022:.009)*s*s)){
-        const width=Math.max(4,s);
-        box(a,h,b,a+width,h+5+Math.floor(r*6),b+width,r<.18?0x377329:0x2d5a28);
+      const tree=c.tree;
+      if(s<=4&&(tree||(s>1&&c.green&&r<(c.forest?.021:.008)*(s*s-1)))){
+        const {top,kind}=tree||treePlan(a,b,h,c.forest?'forest':'plain');
+        const leaf=10+kind;
+        box(a,h,b,a+1,top,b+1,9);
+        if(kind===2){
+          box(a-2,top-3,b-2,a+3,top-1,b+3,leaf);
+          box(a-1,top-1,b-1,a+2,top+2,b+2,leaf);
+          box(a,top+2,b,a+1,top+4,b+1,leaf);
+        }else{
+          const radius=kind===1?1:2;
+          box(a-radius,top-1,b-radius,a+1+radius,top+2,b+1+radius,leaf);
+          box(a-1,top+2,b-1,a+2,top+3+(kind===1?2:0),b+2,leaf);
+          if(s<=2&&kind!==1)box(a-3,top,b-1,a+4,top+1,b+2,leaf);
+        }
+      }else if(s>4&&c.green&&r<(c.forest?.76:.43)){
+        box(a,h,b,u,h+5+Math.floor(r*6),w,r<.18?11:10);
       }
     }
     const geo=mesh.geometry;
@@ -2741,6 +2773,7 @@ const horizon=(()=>{
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     geo.setAttribute('brightness',new THREE.Float32BufferAttribute(br,1));
+    geo.setAttribute('surface',{array:new Uint8Array(surface),itemSize:1});
     geo.index=new Uint16Array(indices);
     mesh._dirty=true;
   }
@@ -2748,26 +2781,15 @@ const horizon=(()=>{
     const stamp=[cx,cz,RENDER_DIST,SEED].join('/');
     if(last===stamp)return;
     if(!material){
-      // Microrelief fixé au monde pour les falaises et le couvert forestier.
-      const cv=document.createElement('canvas');
-      cv.width=cv.height=128;
-      const ctx=cv.getContext('2d'),img=ctx.createImageData(128,128);
-      for(let z=0;z<128;z++)for(let x=0;x<128;x++){
-        const i=4*(x+z*128);
-        img.data[i]=hash(x,z,61)*255;
-        img.data[i+1]=SurfaceNoise.fractal(x/128,z/128,7,9,318)*255;
-        img.data[i+2]=0;img.data[i+3]=255;
-      }
-      ctx.putImageData(img,0,0);
-      material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv)});
+      material=new THREE.MeshBasicMaterial({map:atlas()});
       material.landscape=true;
     }
-    if(samples.size>125000)samples.clear();
+    if(samples.size>200000)samples.clear();
     const tiles=new Map();
     function visit(a,b,s){
       const d=Math.max(a-cx,cx-a-s+1,b-cz,cz-b-s+1);
       if(d>54)return;
-      if(s>1&&d<=Math.max(RENDER_DIST+1,s*1.5)){
+      if(s>1&&d<=Math.max(RENDER_DIST+1,s*(s===2?2.5:s<=8?2.25:1.75))){
         const m=s/2;
         visit(a,b,m);visit(a+m,b,m);visit(a,b+m,m);visit(a+m,b+m,m);
       }else if(d>RENDER_DIST){
