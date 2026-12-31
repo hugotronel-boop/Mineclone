@@ -341,9 +341,12 @@ var THREE = (function () {
     void main(){
       vec4 col=uColor;
       if(uUseColor>1.5){
-        vec2 grain=texture2D(uTex,vTerrain.xz).rg+
-          texture2D(uTex,vec2(vTerrain.x-.67*vTerrain.z,vTerrain.y)).rg-1.;
-        float detail=1.+dot(grain,vec2(.14,.28));
+        vec3 p=vTerrain*128.;
+        vec2 plane=vec2(p.x-p.z,p.y+.5*(p.x+p.z));
+        vec2 grain=texture2D(uTex,plane*.125).rg-.5;
+        vec3 cell=abs(fract(p)-.5);
+        float edge=.5-max(min(cell.x,cell.y),min(max(cell.x,cell.y),cell.z));
+        float detail=1.+(dot(grain,vec2(.26,.4))-.12*(1.-smoothstep(.0,.06,edge)))*(1.-vFog);
         col=vec4(vec3(vUV,vBr)*detail*clamp(1.+uAmbient,.035,1.),1.);
       }else if(uUseColor<.5){
         col=texture2D(uTex,vUV);
@@ -612,6 +615,17 @@ var THREE = (function () {
     return m;
   }
 
+  // Test du volume des tuiles éloignées contre les six plans de la caméra.
+  function outsideView(box,m){
+    const {x,y,z,r,h}=box;
+    for(let i=0;i<3;i++)for(let sign=-1;sign<=1;sign+=2){
+      const a=m[3]+sign*m[i],b=m[7]+sign*m[i+4],c=m[11]+sign*m[i+8];
+      const d=a*x+b*y+c*z+m[15]+sign*m[i+12];
+      if(d+(Math.abs(a)+Math.abs(c))*r+Math.abs(b)*h<0)return true;
+    }
+    return false;
+  }
+
   function drawGeometry(gl,bufs){
     if(bufs.ibo){
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,bufs.ibo);
@@ -664,6 +678,7 @@ var THREE = (function () {
       // Exclure l'eau, le ciel, les jauges, les effets et les mains de la caméra.
       if(loc.casting&&(!mat.depthTest||!mat.map||!mat.map.surface||mat.map.surface==='water'))
         return modelMatrix(this,parent);
+      if(mat.landscape&&outsideView(this.userData.bounds,cam._vp))return;
       if(this._dirty||!this._glBufs)this._buildBuffers(gl);
       var bufs=this._glBufs;if(!bufs||!bufs.count)return;
       const model=modelMatrix(this,parent);

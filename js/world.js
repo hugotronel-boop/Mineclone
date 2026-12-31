@@ -2651,89 +2651,103 @@ scene.add(group);chunkMeshes.set(key,group);if(gameStarted&&!refreshOnly){trySpa
 }
 }
 
-// Au-delà des blocs jouables, une seule grille sans collisions suit les mêmes
-// altitudes. Pas de régions, de créatures ou d'ombres supplémentaires à charger.
+// Tuiles de 16 × 16 colonnes. Même grille que les régions proches, puis
+// regroupement par puissances de deux sans interpolation des altitudes.
 const horizon=(()=>{
-  let mesh,lastX,lastZ,lastRadius,lastSeed;
-  const samples=new Map();
+  const active=new Map(),pool=[],samples=new Map();
+  let material,last;
   function sample(x,z){
-    const key=x+8192*z;
-    let item=samples.get(key);
-    if(item)return item;
-    const t=Atlas.at(x,z),h=t.h;
-    const sea=!t.island&&!t.wood;
+    const key=x+z*16384;
+    let c=samples.get(key);
+    if(c)return c;
+    const t=Atlas.at(x,z),h=t.h,sea=!t.island&&!t.wood;
+    const r=hash(x*3.7+5,z*2.9+7,SEED+42);
+    const cliff=t.biome==='mountain'&&h>(t.alpine?50:56);
+    const snow=t.massif?t.snow:t.alpine&&(h>78||h>64&&r>.32);
+    const rock=t.biome==='mountain'&&r>.38;
     let color;
-    if(sea)color=t.fresh?0x26839e:h>16?0x288eae:0x146897;
-    else if(t.wood)color=0x875632;
-    else if(t.biome==='beach')color=0xe6c887;
-    else if(t.biome==='mountain'&&h>50)
-      color=(t.massif?t.snow:t.alpine&&h>69)?0xf4f8ff:0x85848a;
-    else color=t.biome==='forest'?0x335c2c:t.biome==='mountain'?0x60733e:0x78a549;
-    const trees=!sea&&!t.wood&&!t.path&&t.biome==='forest';
-    const canopy=trees?hash(x,z,SEED+315)*6:0;
-    item={h:sea?Math.max(19.86,t.fall):h+canopy,color,snow:t.snow};
-    samples.set(key,item);
-    return item;
+    if(sea)color=0x2466bd;
+    else if(t.wood)color=0x986135;
+    else if(t.biome==='beach')color=0xedd28d;
+    else if(t.path)color=t.massif&&h>50||r>.74?0x918b84:0xeac88c;
+    else if(snow)color=0xf5faff;
+    else if(cliff||rock)color=r>.62?0x898788:0x9c948c;
+    else color=t.biome==='forest'?0x508638:0x6db342;
+    c={h:sea?Math.max(20,t.fall)-.125:h,color,
+      side:sea||t.wood||t.biome==='beach'?color:cliff||rock?0x818082:0x885738,
+      tree:sea?null:naturalTree(x,z,h,t.biome),forest:t.biome==='forest',
+      green:t.biome==='plain'||t.biome==='forest'};
+    samples.set(key,c);
+    return c;
   }
-  // Les points éloignés restent alignés sur le monde en marchant.
-  function axis(center){
-    const a=[];
-    for(let d=-896;d<=896;d+=4){
-      const r=Math.abs(d),stride=r<=80?4:r<=256?8:r<=512?16:32;
-      if((center+d)%stride===0)a.push(center+d);
+  function build(tile,mesh,lookup){
+    const {x,z,s}=tile;
+    const pos=[],uv=[],br=[],indices=[];
+    let minY=Infinity,maxY=-Infinity;
+    // Un rectangle par face visible. Les parois sont partagées entre les
+    // deux colonnes et suivent la résolution la plus fine au raccord.
+    function quad(a,y,b,u,v,w,color,light){
+      minY=Math.min(minY,y,v);maxY=Math.max(maxY,y,v);
+      const k=br.length,l=light/255;
+      const r=(color>>16)*l,g=((color>>8)&255)*l,blue=(color&255)*l;
+      if(y===v)pos.push(a,y,b,u,y,b,u,y,w,a,y,w);
+      else pos.push(a,y,b,u,y,w,u,v,w,a,v,b);
+      for(let i=0;i<4;i++){uv.push(r,g);br.push(blue);}
+      indices.push(k,k+1,k+2,k,k+2,k+3);
     }
-    return a;
+    function box(a,y,b,u,v,w,color){
+      quad(a,v,b,u,v,w,color,1);
+      quad(a,y,b,a,v,w,color,.68);quad(u,y,b,u,v,w,color,.86);
+      quad(a,y,b,u,v,b,color,.64);quad(a,y,w,u,v,w,color,.8);
+    }
+    function wall(c,n,a,b,u,w){
+      if(n.h===c.h)return;
+      const top=c.h>n.h?c:n;
+      const base=Math.min(c.h,n.h),light=a===u?.85:.7;
+      const split=top.color===0xf5faff?Math.max(base,top.h-2):top.h;
+      if(split>base)quad(a,base,b,u,split,w,top.side,light);
+      if(split<top.h)quad(a,split,b,u,top.h,w,top.color,light);
+    }
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++){
+      const a=x+i*s,b=z+j*s,u=a+s,w=b+s;
+      const c=sample(a,b),h=c.h;
+      quad(a,h,b,u,h,w,c.color,.9+.14*hash(a,b,SEED+27));
+      if(i)wall(c,sample(a-s,b),a,b,a,w);
+      if(j)wall(c,sample(a,b-s),a,b,u,b);
+      function border(dx,dz,A,B,U,W){
+        const t=lookup(a+dx,b+dz);
+        if(t<s)return;
+        wall(c,sample(Math.floor((a+dx)/t)*t,Math.floor((b+dz)/t)*t),A,B,U,W);
+      }
+      if(!i)border(-1,0,a,b,a,w);
+      if(!j)border(0,-1,a,b,u,b);
+      if(i===15)border(s,0,u,b,u,w);
+      if(j===15)border(0,s,a,w,u,w);
+      // Troncs et houppiers simplifiés, puis groupes d'arbres au loin.
+      const r=hash(a,b,SEED+712);
+      if(s<=4&&c.tree){
+        const {top,kind}=c.tree;
+        const leaf=[0x457827,0x78a535,0x23614a,0xa84b1e][kind];
+        box(a,h,b,a+1,top,b+1,0x604126);
+        box(a-2,top-1,b-2,a+3,top+2,b+3,leaf);
+        box(a-1,top+2,b-1,a+2,top+4,b+2,leaf);
+      }else if(s>1&&c.green&&r<Math.min(.72,(c.forest?.022:.009)*s*s)){
+        const width=Math.max(4,s);
+        box(a,h,b,a+width,h+5+Math.floor(r*6),b+width,r<.18?0x377329:0x2d5a28);
+      }
+    }
+    const geo=mesh.geometry;
+    mesh.userData.bounds={x:x+8*s,z:z+8*s,y:(minY+maxY)/2,r:8*s+5,h:(maxY-minY)/2};
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setAttribute('brightness',new THREE.Float32BufferAttribute(br,1));
+    geo.index=new Uint16Array(indices);
+    mesh._dirty=true;
   }
   function update(cx,cz){
-    if(!highlands){if(mesh)mesh.visible=false;return;}
-    if(mesh)mesh.visible=true;
-    if(lastX===cx&&lastZ===cz&&lastRadius===RENDER_DIST&&lastSeed===SEED)return;
-    if(lastSeed!==SEED||samples.size>90000)samples.clear();
-    lastSeed=SEED;lastX=cx;lastZ=cz;lastRadius=RENDER_DIST;
-    const size=CHUNK_SIZE,x0=(cx-RENDER_DIST)*size,z0=(cz-RENDER_DIST)*size;
-    const x1=(cx+RENDER_DIST+1)*size,z1=(cz+RENDER_DIST+1)*size;
-    const xs=axis(cx*size),zs=axis(cz*size),w=xs.length,n=w*zs.length;
-    const capacity=n+2*(w+zs.length);
-    const points=new Array(n),pos=new Float32Array(3*capacity),uv=new Float32Array(2*capacity);
-    const blue=new Float32Array(capacity),idx=new Uint16Array(6*capacity);
-    let count=0;
-    for(let j=0;j<zs.length;j++)for(let i=0;i<w;i++){
-      const k=i+j*w,x=xs[i],z=zs[j];
-      if(x>x0&&x<x1&&z>z0&&z<z1)continue;
-      const t=points[k]=sample(x,z);
-      pos[3*k]=x;pos[3*k+1]=t.h;pos[3*k+2]=z;
-      if(i&&j&&!(x>x0&&x<=x1&&z>z0&&z<=z1)){
-        idx[count++]=k-w-1;idx[count++]=k-1;idx[count++]=k;
-        idx[count++]=k-w-1;idx[count++]=k;idx[count++]=k-w;
-      }
-    }
-    // Lumière rasante sur les combes et les crêtes, couleur par sommet.
-    for(let j=0;j<zs.length;j++)for(let i=0;i<w;i++){
-      const k=i+j*w,t=points[k];
-      if(!t)continue;
-      const dx=i&&i<w-1?((points[k+1]||t).h-(points[k-1]||t).h)/(xs[i+1]-xs[i-1]):0;
-      const dz=j&&j<zs.length-1?((points[k+w]||t).h-(points[k-w]||t).h)/(zs[j+1]-zs[j-1]):0;
-      const sun=(.69-.64*dx-.34*dz)/Math.sqrt(1+dx*dx+dz*dz);
-      const light=((t.snow?.73:.51)+.54*Math.max(0,sun))/255;
-      uv[2*k]=(t.color>>16)*light;
-      uv[2*k+1]=((t.color>>8)&255)*light;
-      blue[k]=(t.color&255)*light;
-    }
-    // Fermer la jonction entre la grille et les marches des blocs proches.
-    let used=n;
-    function edge(start,end,step){
-      for(let k=start;k<=end;k+=step){
-        const q=used++;
-        pos[3*q]=pos[3*k];pos[3*q+1]=Math.max(0,pos[3*k+1]-24);pos[3*q+2]=pos[3*k+2];
-        uv[2*q]=uv[2*k]*.65;uv[2*q+1]=uv[2*k+1]*.65;blue[q]=blue[k]*.65;
-        if(k===start)continue;
-        idx[count++]=k-step;idx[count++]=q-1;idx[count++]=q;
-        idx[count++]=k-step;idx[count++]=q;idx[count++]=k;
-      }
-    }
-    const l=xs.indexOf(x0),r=xs.indexOf(x1),a=zs.indexOf(z0)*w,b=zs.indexOf(z1)*w;
-    edge(a+l,a+r,1);edge(b+l,b+r,1);edge(a+l,b+l,w);edge(a+r,b+r,w);
-    if(!mesh){
+    const stamp=[cx,cz,RENDER_DIST,SEED].join('/');
+    if(last===stamp)return;
+    if(!material){
       // Microrelief fixé au monde pour les falaises et le couvert forestier.
       const cv=document.createElement('canvas');
       cv.width=cv.height=128;
@@ -2745,21 +2759,54 @@ const horizon=(()=>{
         img.data[i+2]=0;img.data[i+3]=255;
       }
       ctx.putImageData(img,0,0);
-      const material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv)});
+      material=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv)});
       material.landscape=true;
-      mesh=new THREE.Mesh(new THREE.BufferGeometry(),material);
-      scene.add(mesh);
     }
-    const geo=mesh.geometry;
-    geo.setAttribute('position',{array:pos.subarray(0,3*used),itemSize:3});
-    geo.setAttribute('uv',{array:uv.subarray(0,2*used),itemSize:2});
-    geo.setAttribute('brightness',{array:blue.subarray(0,used),itemSize:1});
-    geo.index=idx.subarray(0,count);
-    mesh._dirty=true;
+    if(samples.size>125000)samples.clear();
+    const tiles=new Map();
+    function visit(a,b,s){
+      const d=Math.max(a-cx,cx-a-s+1,b-cz,cz-b-s+1);
+      if(d>54)return;
+      if(s>1&&d<=Math.max(RENDER_DIST+1,s*1.5)){
+        const m=s/2;
+        visit(a,b,m);visit(a+m,b,m);visit(a,b+m,m);visit(a+m,b+m,m);
+      }else if(d>RENDER_DIST){
+        tiles.set(a+8192*b,{x:a*16,z:b*16,s});
+      }
+    }
+    for(let a=Math.floor((cx-54)/32)*32;a<=cx+54;a+=32)
+      for(let b=Math.floor((cz-54)/32)*32;b<=cz+54;b+=32)visit(a,b,32);
+    function lookup(x,z){
+      for(let s=1;s<=32;s*=2){
+        const k=s*(Math.floor(x/(16*s))+8192*Math.floor(z/(16*s)));
+        if(tiles.get(k)?.s===s)return s;
+      }
+      return 1;
+    }
+    // Une tuile peut avoir plusieurs voisins de résolutions différentes.
+    // Ne reconstruire que les tuiles dont une bordure a changé.
+    for(const [key,t] of tiles){
+      const {x,z,s}=t;
+      let signature=String(s);
+      for(let i=0;i<16*s;i+=16)
+        signature+=String.fromCharCode(lookup(x-1,z+i),lookup(x+16*s,z+i),
+          lookup(x+i,z-1),lookup(x+i,z+16*s));
+      t.signature=signature;
+    }
+    for(const [key,t] of active){
+      if(t.signature===tiles.get(key)?.signature)continue;
+      scene.remove(t.mesh);pool.push(t.mesh);active.delete(key);
+    }
+    for(const [key,t] of tiles){
+      if(active.has(key))continue;
+      t.mesh=pool.pop()||new THREE.Mesh(new THREE.BufferGeometry(),material);
+      build(t,t.mesh,lookup);
+      scene.add(t.mesh);active.set(key,t);
+    }
+    last=stamp;
   }
   return {update};
 })();
-
 function updateChunkVisibility(){
   if(!highlands)return;
   const x=Math.floor(player.pos.x/CHUNK_SIZE),z=Math.floor(player.pos.z/CHUNK_SIZE);
