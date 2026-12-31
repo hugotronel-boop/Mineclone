@@ -1229,7 +1229,7 @@ camZone.addEventListener('touchend',endCam,{passive:false});camZone.addEventList
 // Mouse events
 var _mobileActionUsed=false,placeTimer=null;
 document.addEventListener('mousedown',function(e){
-  if(!gameStarted||optionsPanel.open||e.target.closest?.('#field-hud,#hotbar,#btn-map,#btn-settings-hud,#btn-inv-mobile,#action-btns,#block-arrows,#field-actions,#btn-lock'))return;
+  if(!gameStarted||optionsPanel.open||e.target.closest?.('#field-hud,#hotbar,#btn-map,#btn-settings-hud,#btn-inv-mobile,#action-btns,#field-actions,#btn-lock'))return;
   if(invOpen||lootModalOpen)return;if(_mobileActionUsed){_mobileActionUsed=false;return;}if(e.button===0){performBreakAction();}if(e.button===2){if(!mouseLocked){_mouseRightDown=true;_lastMouseX=e.clientX;_lastMouseY=e.clientY;
     var _curSlotNL=INV[selectedSlot];
     if(_curSlotNL&&(_curSlotNL.id===ITEM_SLING||_curSlotNL.id===ITEM_PEBBLE)){slingStartCharge();return;}
@@ -1265,8 +1265,6 @@ document.getElementById('btn-place').addEventListener('pointerdown',function(e){
 });
 document.getElementById('btn-place').addEventListener('pointerup',function(){clearInterval(placeTimer);if(_slingActive)slingRelease();if(_bowActive)bowRelease();});
 document.getElementById('btn-place').addEventListener('pointercancel',function(){clearInterval(placeTimer);});
-document.getElementById('btn-prev').addEventListener('pointerdown',function(e){e.stopPropagation();selectSlot(selectedSlot-1);});
-document.getElementById('btn-next').addEventListener('pointerdown',function(e){e.stopPropagation();selectSlot(selectedSlot+1);});
 
 // ── Start / Pause ──────────────────────────────────────────
 

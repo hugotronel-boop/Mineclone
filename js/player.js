@@ -73,7 +73,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyH'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)toggleFieldDetails();
 });
 document.addEventListener('pointerdown',e=>{
-  if(document.body.classList.contains('hud-details')&&!e.target.closest?.('#field-hud,#block-arrows'))
+  if(document.body.classList.contains('hud-details')&&!e.target.closest?.('#field-hud'))
     showFieldDetails(false);
 },true);
 document.getElementById('btn-hud-edit').addEventListener('pointerdown',()=>showFieldDetails(false));

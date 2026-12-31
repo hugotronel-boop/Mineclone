@@ -10,7 +10,6 @@ var HUD_BTNS={
   'btn-jump':'⬆ Sauter',
   "btn-crouch":"S accroupir",
   'btn-place':'✋ Utiliser / Placer',
-  'block-arrows':'◄► Blocs',
   'btn-lock':'🔒 Lock',
   'btn-inv-mobile':'🎒 Inventaire',
   'btn-map':'🗺 Carte',
@@ -38,7 +37,7 @@ function clearHudPosition(el){
 // même sans déplacement. Conserver les positions valides sans écraser la sauvegarde.
 function fitMobileHud(){
   if(!isMobile||HUD_EDIT_MODE)return;
-  const ids=['btn-break','btn-jump','btn-crouch','btn-place','block-arrows'];
+  const ids=['btn-break','btn-jump','btn-crouch','btn-place'];
   const controls=ids.map(id=>document.getElementById(id));
   if(!controls.some(el=>el.style.position==='fixed'))return;
   const bar=document.getElementById('hotbar').getBoundingClientRect();

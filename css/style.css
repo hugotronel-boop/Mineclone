@@ -718,29 +718,6 @@ background: rgba(80, 160, 50, 0.95);
 border-color: rgba(180,255,140,0.9);
 }
 
-#block-arrows {
-position: fixed;
-bottom: 16px;
-right: 16px;
-display: flex;
-gap: 6px;
-z-index: 20;
-}
-
-.arrow-btn {
-width: 42px;
-height: 42px;
-border-radius: 8px;
-background: rgba(80, 80, 80, 0.75);
-border: 2px solid rgba(200, 200, 200, 0.4);
-display: flex;
-align-items: center;
-justify-content: center;
-font-size: 18px;
-cursor: pointer;
-touch-action: manipulation;
-}
-
 #controls-hint {
 position: fixed;
 bottom: 68px;
@@ -2203,7 +2180,6 @@ display: none;
 #joystick-zone,
 #camera-zone,
 #action-btns,
-#block-arrows,
 #btn-inv-mobile {
 display: none !important;
 }
@@ -2328,8 +2304,7 @@ display: none !important;
   #hotbar-row-main canvas { width: min(34px, 94%); height: auto; }
   #block-name { bottom: calc(var(--hud-above) - 22px); line-height: 16px; white-space: nowrap; }
   #survival-bars { bottom: var(--hud-above); }
-  #block-arrows { right: var(--hud-right); bottom: var(--hud-above); }
-  #action-btns { bottom: calc(var(--hud-above) + 54px); right: var(--hud-right); gap: 8px; }
+  #action-btns { bottom: var(--hud-above); right: var(--hud-right); gap: 8px; }
   #action-btns .action-btn { width: clamp(44px, 7vh, 60px); height: clamp(44px, 7vh, 60px); }
   #joystick-zone { min-height: calc(var(--hud-above) + 100px); }
   #joystick-base { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: var(--hud-above); }
@@ -2338,8 +2313,6 @@ display: none !important;
 @media (pointer: coarse) and (max-width: 366px) {
   #survival-bars > div { gap: 1px; }
   #survival-bars > div > * { width: 15px; font-size: 13px; }
-  #block-arrows { gap: 3px; right: 6px; }
-  .arrow-btn { width: 38px; }
   #joystick-base { left: 6px; }
 }
 @media (pointer: coarse) and (max-height: 520px) {
@@ -2513,8 +2486,6 @@ body.ingame #field-hud{display:block}
 .hud-icon[data-icon="mush"]{background-position:0% 100%}
 .hud-icon[data-icon="stone"]{background-position:20% 100%}
 .hud-icon[data-icon="arrow"]{background-position:40% 100%}
-.hud-icon[data-icon="prev"]{background-position:60% 100%}
-.hud-icon[data-icon="next"]{background-position:80% 100%}
 .hud-icon[data-icon="eye"]{background-position:100% 100%}
 #survival-bars .vital .hud-icon{width:18px;height:18px}
 #survival-bars .vital i{flex:1;height:5px;border-radius:3px;background:#ffffff30;overflow:hidden}
@@ -2549,7 +2520,7 @@ body.hud-details #field-hud{background:#08171af5;width:min(234px,calc(100vw - 28
 .hud-details #field-hud #ammo-hud{display:flex;flex-direction:row;margin-top:4px}
 .hud-details #field-hud #btn-hud-edit.visible{display:flex;width:100%;height:42px;font:600 13px system-ui;
  background:#dec28b20;border:1px solid #dec28b66;color:var(--field-gold);border-radius:6px}
-body:not(.hud-details) #block-arrows:not(.hud-draggable),body:not(.hud-details) #controls-hint{display:none}
+body:not(.hud-details) #controls-hint{display:none}
 body:not(.ingame) :is(#btn-map,#btn-inv-mobile,#hotbar,#action-btns,#joystick-zone,#crosshair-dot){visibility:hidden}
 body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
  top:var(--field-top);background:var(--field-panel);border:1px solid #fff3cb55;
@@ -2562,7 +2533,7 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
  #btn-settings-hud{right:calc(var(--field-right) + 50px)}
 }
 :is(#btn-inv-mobile,#btn-map,#btn-settings-hud,.action-btn) .hud-icon{display:block;width:30px;height:30px;margin:auto}
-#action-btns .action-btn,.arrow-btn{color:#fff3d8;background:#0b1c21a6;
+#action-btns .action-btn{color:#fff3d8;background:#0b1c21a6;
  border:1px solid #ffebbf80;box-shadow:inset 0 1px 5px #fff1,0 2px 5px #0003}
 #action-btns .action-btn .hud-icon{width:68%;height:68%}
 #action-btns .action-btn:active,#action-btns #btn-crouch.on,#action-btns #btn-jump:active{
@@ -2583,7 +2554,6 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
 @media(pointer:coarse){
  #action-btns{display:grid;grid-template-columns:repeat(2,clamp(46px,6.6vh,56px));gap:7px;bottom:var(--hud-above)}
  #action-btns .action-btn{width:clamp(46px,6.6vh,56px);height:clamp(46px,6.6vh,56px)}
- .hud-details #action-btns,#action-btns:has(.hud-draggable){bottom:calc(var(--hud-above) + 50px)}
 }
 @media(pointer:coarse) and (max-height:520px){
  .hud-details #field-hud #survival-bars{gap:3px}
@@ -2631,11 +2601,11 @@ body.ingame{
 .hud-details #field-hud #btn-hud-edit.visible{font-weight:700;color:#191d1b;background:linear-gradient(120deg,#ffdfa0,#c69349)}
 body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud){
  border-radius:50%;box-shadow:var(--rim);border-color:var(--field-edge)}
-body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock,.arrow-btn){
+body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock){
  transition:scale .13s ease-out,box-shadow .16s,border-color .16s}
-body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock,.arrow-btn):active{
+body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock):active{
  scale:.91;border-color:var(--field-gold);box-shadow:inset 0 1px 13px #d5ab674d,0 0 12px #ffc14a4d}
-#action-btns .action-btn,#btn-lock,.arrow-btn{
+#action-btns .action-btn,#btn-lock{
  background:radial-gradient(ellipse at 38% 12%,#354643c2,#0d1d21ba 55%,#040c10ce);
  border:1px solid var(--field-edge);box-shadow:var(--rim);color:#fff4d9}
 #action-btns #btn-place{color:#ffdc95;border-color:#efc577b8;
@@ -2685,8 +2655,6 @@ body.ingame :is(#btn-map,#btn-inv-mobile,#btn-settings-hud,.action-btn,#btn-lock
 @media(pointer:coarse){
  #block-name{bottom:calc(var(--hud-above) - 15px)}
  #action-btns{bottom:calc(var(--hud-above) + 6px)}
- .hud-details #action-btns,#action-btns:has(.hud-draggable){bottom:calc(var(--hud-above) + 56px)}
- #block-arrows{bottom:calc(var(--hud-above) + 6px)}
 }
 @media(max-height:520px) and (orientation:landscape){
  #field-actions:not([hidden]){width:min(54vw,460px);top:calc(50% + 24px)}
