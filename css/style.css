@@ -2338,6 +2338,14 @@ display: none !important;
 #settings-box .mode-switch button:disabled {cursor:default}
 .mc-tag {position:fixed;z-index:22;background:#08161acc;color:#ffe1a3;font:600 12px system-ui;
  padding:3px 8px;transform:translate(-50%,-100%);pointer-events:none;border-bottom:1px solid #dda858}
+.mc-tag.speaking {background:#1d4a1acc;border-bottom:2px solid #7fe07f;color:#eaffea}
+#mc-voice-btn {position:fixed;z-index:95;pointer-events:auto;left:max(10px,env(safe-area-inset-left));
+ top:calc(max(10px,env(safe-area-inset-top)) + 74px);width:52px;height:52px;border-radius:50%;
+ border:2px solid #dda858;background:#10171ad9;font-size:24px;line-height:1;cursor:pointer;
+ touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#mc-voice-btn.on {background:#1d4a1ad9;border-color:#7fe07f}
+#mc-voice-btn.off {opacity:.75;border-color:#79514b}
+.mc-voice-audio {display:none}
 
 /* Salon de l'archipel */
 #multi-info {

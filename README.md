@@ -145,6 +145,15 @@ connus sur cet appareil (code + pseudo) : les retirer de la liste ne
 supprime pas le monde des autres joueurs. Les anciens mondes (Ancien
 relief, Îles classiques) restent accessibles dans la même liste.
 
+## Tchat vocal multijoueur
+
+En multijoueur, le micro est demandé au moment d'entrer dans le monde.
+La voix passe en pair-à-pair (WebRTC, comme les positions) avec un volume
+de proximité : pleine à moins de 8 blocs, silence à 48 blocs. Le bouton
+🎙️ en jeu coupe ou réactive le micro ; le pseudo d'un joueur qui parle
+s'allume en vert. Refuser le micro n'empêche pas de jouer ni d'entendre
+les autres.
+
 ## Lancer en local
 
 Servir le dossier en HTTP (les `<script src>` ne marchent pas en `file://`

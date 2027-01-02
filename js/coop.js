@@ -8,6 +8,50 @@ window.Coop=(()=>{
   const format=s=>s.match(/.{1,5}/g)?.join('-')||'';
   const peers=new Map(), edits=new Set();
   let auth,world,active=false,busy=false,exiting=false,revision=0,lastSave=0,next=0,retries=0;
+  // Tchat vocal : micro demandé au tap « Entrer dans le monde » (geste iOS),
+  // piste audio ajoutée à chaque connexion pair-à-pair existante, volume
+  // selon la distance (plein à moins de 8 blocs, silence à 48 blocs).
+  let micStream=null,micOn=false,voiceCtx=null;
+  function voiceBtn(){
+    const b=el('mc-voice-btn');if(!b)return;
+    b.hidden=!active;
+    b.textContent=micOn?'🎙️':'🔇';
+    b.classList.toggle('on',micOn);
+    b.classList.toggle('off',!micOn);
+    b.setAttribute('aria-label',micOn?'Micro actif, toucher pour couper':'Micro coupé, toucher pour parler');
+  }
+  async function initVoice(){
+    if(micStream){micOn=true;syncMic();return true;}
+    try{
+      micStream=await navigator.mediaDevices.getUserMedia({audio:{
+        echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      micOn=true;syncMic();return true;
+    }catch(e){micStream=null;micOn=false;voiceBtn();return false;}
+  }
+  function syncMic(){
+    if(micStream)for(const t of micStream.getAudioTracks())t.enabled=micOn;
+    voiceBtn();
+  }
+  function stopVoice(){
+    if(micStream)for(const t of micStream.getTracks())t.stop();
+    micStream=null;micOn=false;voiceBtn();
+  }
+  function attachVoice(p,stream){
+    if(!p.audio){
+      p.audio=document.createElement('audio');
+      p.audio.className='mc-voice-audio';
+      p.audio.autoplay=true;p.audio.playsInline=true;
+      document.body.appendChild(p.audio);
+    }
+    p.audio.srcObject=stream;
+    const play=p.audio.play();if(play&&play.catch)play.catch(()=>{});
+    try{
+      voiceCtx=voiceCtx||new (window.AudioContext||window.webkitAudioContext)();
+      const src=voiceCtx.createMediaStreamSource(stream);
+      p.analyser=voiceCtx.createAnalyser();p.analyser.fftSize=256;
+      src.connect(p.analyser);
+    }catch(e){p.analyser=null;}
+  }
   let socket,joined=false,ref=0,wsRetry=0,lastHeartbeat=0;
   const messages={FULL_ROOM:'Ce monde a déjà 8 joueurs en ligne.',UNKNOWN_ROOM:'Code inconnu. Vérifie les 20 caractères.',
     LIMIT:'Limite atteinte. Réessaie plus tard.',SESSION_ENDED:'Session remplacée. Recharge le jeu.',STORAGE:'Active le stockage du navigateur pour garder ton personnage.'};
@@ -102,6 +146,8 @@ window.Coop=(()=>{
     busy=true;
     progress('Chargement du monde…');
     try{
+      // Micro dans le geste du tap : refus = on joue sans voix, bouton 🔇.
+      await initVoice();
       while(polling)await new Promise(r=>setTimeout(r,60));
       do{await pollLobby();}while(world.more);
       lobby=false;
@@ -112,6 +158,7 @@ window.Coop=(()=>{
       el('mc-session').hidden=false;
       el('mc-copy').textContent=format(auth.code)+' · Copier';
       el('mc-online').hidden=false;
+      voiceBtn();
       el('s-mode-creative').disabled=el('s-mode-survival').disabled=true;
       document.querySelector('.opt-seed').hidden=true;
       updateRoster(world.players);
@@ -135,6 +182,18 @@ window.Coop=(()=>{
     try{await navigator.clipboard.writeText(format(auth.code));el('mc-copy').textContent=format(auth.code)+' · Copié !';}
     catch{prompt('Code à partager',format(auth.code));}
   };
+
+  el('mc-voice-btn').addEventListener('pointerdown',async e=>{
+    e.preventDefault();e.stopPropagation();
+    if(!active)return;
+    if(micStream){micOn=!micOn;syncMic();return;}
+    // Micro refusé à l'entrée : nouvel essai, puis reconnexion des pairs
+    // pour que la piste audio parte dans les nouvelles offres.
+    if(await initVoice()){
+      for(const p of peers.values()){dropLink(p);p.retry=0;}
+      notify(null,{voice:true});
+    }
+  });
 
   function prepare(){
     setGameMode(world.mode);
@@ -230,6 +289,11 @@ window.Coop=(()=>{
         if(event!=='broadcast')return;
         const msg=payload.payload;
         if(msg.to&&msg.to!==auth.sid)return;
+        if(msg.voice){
+          const vp=peers.get(msg.from);
+          if(vp){dropLink(vp);vp.retry=0;}
+          return;
+        }
         if(msg.hello||msg.edit){next=Math.min(next,Date.now()+100);return;}
         const peer=peers.get(msg.from);
         if(peer&&msg.sdp)signal(peer,msg.sdp);
@@ -252,6 +316,8 @@ window.Coop=(()=>{
       dropLink(p);
       p.retry=Date.now()+30000;
       const pc=p.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      if(micStream)for(const t of micStream.getAudioTracks())pc.addTrack(t,micStream);
+      pc.ontrack=e=>{if(e.streams&&e.streams[0])attachVoice(p,e.streams[0]);};
       function attach(ch){
         if(p.pc!==pc)return ch.close();
         p.channel=ch;
@@ -312,7 +378,9 @@ window.Coop=(()=>{
       if(!direct(p))receive(p,pos);
     }
     for(const [id,p] of peers)if(!alive.has(id)){
-      dropLink(p);scene.remove(p.body);p.tag.remove();peers.delete(id);
+      dropLink(p);scene.remove(p.body);p.tag.remove();
+      if(p.audio){p.audio.srcObject=null;p.audio.remove();}
+      peers.delete(id);
     }
     el('mc-roster').textContent=(peers.size+1)+'/8 · '+(list||[]).map(r=>r[1]).join(' · ');
     el('mc-online').textContent='Coop · '+(peers.size+1)+'/8';
@@ -335,6 +403,14 @@ window.Coop=(()=>{
       p.legs[0].rotation.x=p.arms[1].rotation.x=swing;
       p.legs[1].rotation.x=p.arms[0].rotation.x=-swing;
       const d=Math.hypot(x-player.pos.x,y-player.pos.y,z-player.pos.z);
+      // Voix de proximité : pleine à moins de 8 blocs, silence à 48.
+      if(p.audio)p.audio.volume=d<=8?1:d>=48?0:1-(d-8)/40;
+      if(p.analyser){
+        const buf=new Uint8Array(p.analyser.frequencyBinCount);
+        p.analyser.getByteTimeDomainData(buf);
+        let peak=0;for(const v of buf)peak=Math.max(peak,Math.abs(v-128));
+        p.tag.classList.toggle('speaking',peak>12&&d<48);
+      }
       p.body.visible=d>.55&&d<125&&Date.now()-p.last<30000;
       const q=new THREE.Vector3(v.x,v.y+2.03,v.z).project(camera);
       p.tag.hidden=!p.body.visible||d>40||q.z>=1||q.z< -1||Math.abs(q.x)>1||Math.abs(q.y)>1;
@@ -386,7 +462,7 @@ window.Coop=(()=>{
       while(busy)await new Promise(r=>setTimeout(r,80));
       while(edits.size>128)if(!await sync(true))return;
       if(!await sync(true,leave))return;
-      if(leave){active=false;gameStarted=false;socket?.close();location.reload();}
+      if(leave){stopVoice();active=false;gameStarted=false;socket?.close();location.reload();}
       else{el('settings-saved-msg').textContent='Partie synchronisée';showSaveIndicator('Partie synchronisée');}
     }finally{exiting=false;}
   }
