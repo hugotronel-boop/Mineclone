@@ -334,7 +334,7 @@ function _unlockMenuMusic(e){
   if(typeof introPlaying!=='undefined'&&introPlaying)return;
   if(!_menuOverlayVisible())return;
   var t=e&&e.target;
-  if(t&&t.closest&&t.closest('#startBtn,#continueBtn'))return;
+  if(t&&t.closest&&t.closest('#startBtn,#continueBtn,.party-start,.party-continue'))return;
   _menuMusicUnlocked=true;
   if(!_audioInitialized){
     initAudio();

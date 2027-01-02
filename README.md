@@ -133,6 +133,18 @@ point de réapparition. S’il est détruit, le joueur revient au départ de
 sa partie. Continuer reprend la position sauvegardée. Le multijoueur
 conserve son point d’arrivée partagé.
 
+## Mes parties (3 solo + 3 multijoueur)
+
+« Mes parties » sur l'écran d'accueil liste jusqu'à **3 parties solo** et
+**3 parties multijoueur** en cours. Chaque partie solo a son propre
+emplacement (monde, inventaire, position, mode) ; la partie 1 reprend
+l'ancienne sauvegarde Hautes cimes sans copie. Nouvelle partie prend le
+premier emplacement libre ; à 3 parties, il faut en supprimer une pour en
+créer une nouvelle. Les parties multijoueur sont les mondes partagés
+connus sur cet appareil (code + pseudo) : les retirer de la liste ne
+supprime pas le monde des autres joueurs. Les anciens mondes (Ancien
+relief, Îles classiques) restent accessibles dans la même liste.
+
 ## Lancer en local
 
 Servir le dossier en HTTP (les `<script src>` ne marchent pas en `file://`

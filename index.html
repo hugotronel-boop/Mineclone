@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=icone1">
 <link rel="icon" type="image/png" sizes="192x192" href="icon192.png?v=icone1">
 <title>MineClone</title>
-<link rel="stylesheet" href="css/style.css?v=visee1">
+<link rel="stylesheet" href="css/style.css?v=parties1">
 
 </head>
 <body>
@@ -362,15 +362,24 @@
         <button type="button" id="multiBtn" aria-haspopup="dialog"><img src="images/multi.png" alt="Multijoueur"></button>
         <button type="button" id="btn-settings-open"><img src="images/options.png" alt="Paramètres"></button>
       </nav>
-      <details id="menu-saves" hidden>
-        <summary>Mes parties</summary>
-        <select id="world-slot" aria-label="Monde à ouvrir">
-        <option value="arch">Archipel · Hautes cimes</option>
-        <option id="slot-low" value="low">Archipel · Ancien relief</option>
-        <option id="slot-classic" value="classic">Îles classiques</option>
-        </select>
-        <button type="button" id="continueBtn">Continuer</button>
-        <button type="button" id="deleteSaveMenuBtn">Supprimer la sauvegarde</button>
+      <details id="menu-saves">
+        <summary>Mes parties · <span id="parties-count">0/6</span></summary>
+        <div id="parties-panel">
+          <h3>Solo · <span id="solo-count">0</span>/3</h3>
+          <div id="solo-parties"></div>
+          <h3>Multijoueur · <span id="multi-count">0</span>/3</h3>
+          <div id="multi-parties"></div>
+          <p id="parties-note">3 parties solo et 3 multijoueur maximum. Retirer une partie multijoueur ne supprime que le raccourci sur cet appareil, pas le monde de tes amis.</p>
+          <div id="legacy-saves" hidden>
+            <h3>Anciens mondes</h3>
+            <select id="world-slot" aria-label="Ancien monde à ouvrir">
+            <option id="slot-low" value="low">Archipel · Ancien relief</option>
+            <option id="slot-classic" value="classic">Îles classiques</option>
+            </select>
+            <button type="button" id="continueBtn">Continuer</button>
+            <button type="button" id="deleteSaveMenuBtn">Supprimer la sauvegarde</button>
+          </div>
+        </div>
       </details>
       <dialog id="multi-info" aria-labelledby="multi-heading" style="pointer-events:auto">
         <div class="salon">
@@ -412,7 +421,7 @@
     <div id="delete-confirm-modal">
       <div class="ov-modal">
         <p class="ov-modal-title">SUPPRIMER LA PARTIE ?</p>
-        <p class="ov-modal-sub">Cette action est irréversible.</p>
+        <p class="ov-modal-sub" id="delete-confirm-sub">Cette action est irréversible.</p>
         <div class="ov-modal-row">
           <button type="button" id="confirmDeleteYes" class="ov-btn ov-btn-primary" style="width:auto;padding:10px 22px;display:block;">Confirmer</button>
           <button type="button" id="confirmDeleteNo" class="ov-btn ov-btn-ghost" style="width:auto;padding:10px 22px;display:block;">Annuler</button>
@@ -431,12 +440,12 @@
 <script src="js/inventory.js?v=amber1"></script>
 <script src="js/interactions.js?v=west1"></script>
 <script src="js/mobs.js?v=visee1"></script>
-<script src="js/gameplay.js?v=wreck1"></script>
-<script src="js/save.js?v=wreck1"></script>
+<script src="js/gameplay.js?v=parties1"></script>
+<script src="js/save.js?v=parties1"></script>
 <script src="js/systems.js?v=visee1"></script>
-<script src="js/audio.js?v=impact1"></script>
+<script src="js/audio.js?v=parties1"></script>
 <script src="js/lobby.js?v=salon1"></script>
-<script src="js/coop.js?v=salon1"></script>
+<script src="js/coop.js?v=parties1"></script>
 <script src="js/ui.js?v=impact1"></script>
 
 </body>

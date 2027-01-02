@@ -38,6 +38,11 @@ window.Coop=(()=>{
     const name=el('mc-nick').value.trim(),code=create?hex(10).toUpperCase():el('mc-code').value.replace(/[-\s]/g,'').toUpperCase();
     if(!name){el('mc-nick').focus();return progress('Choisis un pseudo.');}
     if(!/^[A-F0-9]{20}$/.test(code))return progress('Colle le code complet de ton ami.');
+    // 3 parties multijoueur max dans la liste locale : une partie déjà
+    // connue se rouvre toujours, une 4e est bloquée sans rien écraser.
+    const known=multiParties();
+    if(!known.some(p=>p.code===code)&&known.length>=MULTI_MAX)
+      return progress('3 parties multijoueur maximum — retire une partie dans « Mes parties » pour en ajouter une nouvelle.');
     busy=true;
     modal.querySelectorAll('button').forEach(b=>b.disabled=true);
     progress('Connexion à l’archipel…');
@@ -50,6 +55,7 @@ window.Coop=(()=>{
       _ls.set(profile,key);
       if(_ls.get(profile,null)!==key)throw Error('STORAGE');
       _ls.set('mc_last_room',code);_ls.set('mc_nick',name);
+      rememberMultiParty(code,name);
       el('mc-code').value=format(code);
       world.cells=world.cells||[];
       revision=world.after;
@@ -402,6 +408,12 @@ window.Coop=(()=>{
     if(!active||exiting||e.persisted||!gameStarted)return;
     rpc('leave',{save:snapshot(),cells:Array.from(edits).slice(0,128).map(cell)},true).catch(()=>{});
   });
-  return {menu,prepare,restore,dirty,frame,manual:()=>flush(false),leave:()=>flush(true),
+  function openRoom(code,nick){
+    menu();
+    el('mc-code').value=format(code);
+    if(nick)el('mc-nick').value=nick;
+    CampLobby.preview(gameMode,SETTINGS.seed||9359);
+  }
+  return {menu,openRoom,prepare,restore,dirty,frame,manual:()=>flush(false),leave:()=>flush(true),
     get active(){return active;},get seed(){return world.seed;}};
 })();

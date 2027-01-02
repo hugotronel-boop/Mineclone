@@ -2,7 +2,48 @@
 //  SYSTÈME DE SAUVEGARDE — localStorage
 // ════════════════════════════════════════════════════════
 const CLASSIC_SAVE='mc_save_v1',LOW_SAVE='mc_archipelago_v1',ARCH_SAVE='mc_archipelago_v2';
+// 3 parties solo max : la partie 1 garde l'ancienne clé (migration sans
+// copie ni perte), les parties 2 et 3 ont leur propre clé.
+const SOLO_SLOTS=[ARCH_SAVE,'mc_archipelago_v2_partie2','mc_archipelago_v2_partie3'];
+const SOLO_MAX=3,MULTI_MAX=3;
 var SAVE_KEY=ARCH_SAVE;
+
+// Méta des parties (dates, liste multijoueur) — les sauvegardes elles-mêmes
+// restent dans leurs clés ; la méta ne contient aucune progression.
+function partiesMeta(){
+  try{
+    var m=JSON.parse(_ls.get('mc_parties_meta',null))||{};
+    if(!Array.isArray(m.solo))m.solo=[null,null,null];
+    if(!Array.isArray(m.multi))m.multi=[];
+    return m;
+  }catch(e){return{solo:[null,null,null],multi:[]};}
+}
+function writePartiesMeta(m){_ls.set('mc_parties_meta',JSON.stringify(m));}
+// Liste locale des parties multijoueur (3 max). Migration : l'ancien
+// mc_last_room devient la première partie de la liste.
+function multiParties(){
+  var m=partiesMeta();
+  if(!m.multi.length){
+    var last=_ls.get('mc_last_room','');
+    if(/^[A-F0-9]{20}$/.test(last)){
+      m.multi=[{code:last,nick:_ls.get('mc_nick',''),last:0}];
+      writePartiesMeta(m);
+    }
+  }
+  return m.multi.slice(0,MULTI_MAX);
+}
+function rememberMultiParty(code,nick){
+  var m=partiesMeta();
+  m.multi=m.multi.filter(function(p){return p.code!==code;});
+  m.multi.unshift({code:code,nick:nick||'',last:Date.now()});
+  m.multi=m.multi.slice(0,MULTI_MAX);
+  writePartiesMeta(m);
+}
+function forgetMultiParty(code){
+  var m=partiesMeta();
+  m.multi=m.multi.filter(function(p){return p.code!==code;});
+  writePartiesMeta(m);
+}
 var _autoSaveTimer=0;
 var _saveIndicatorTimeout=null;
 
@@ -70,6 +111,12 @@ function saveGame(manual,coopSnapshot=false){
     const raw=JSON.stringify(save);
     _ls.set(SAVE_KEY,raw);
     if(_ls.get(SAVE_KEY,null)!==raw)throw new Error('Écriture de la sauvegarde impossible');
+    var slotIdx=SOLO_SLOTS.indexOf(SAVE_KEY);
+    if(slotIdx>=0){
+      var meta=partiesMeta();
+      meta.solo[slotIdx]={last:Date.now(),mode:save.mode};
+      writePartiesMeta(meta);
+    }
     if(manual)showSaveIndicator('💾 Sauvegardé!');
     else showSaveIndicator('💾 Sauvegarde auto...');
     return true;

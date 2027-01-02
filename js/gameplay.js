@@ -1358,21 +1358,100 @@ document.getElementById('btn-place').addEventListener('pointercancel',function(e
 
 // Fonction centrale : met à jour les boutons de la page d'accueil selon l'état de la save
 
+function _partyDate(ts){
+  if(!ts)return'';
+  try{return new Date(ts).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' '+
+    new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}catch(e){return'';}
+}
+function _saveInfo(key){
+  try{
+    var s=JSON.parse(_ls.get(key,null));
+    if(!s||s.v!==1||s.px===undefined)return null;
+    return{mode:s.mode==='creative'?'creative':'survival',t:s.t||0};
+  }catch(e){return null;}
+}
+var _pendingDelete=null; // {kind:'solo',idx} | {kind:'multi',code} | {kind:'legacy'}
+function _askDelete(pending,text){
+  _pendingDelete=pending;
+  var sub=document.getElementById('delete-confirm-sub');
+  if(sub)sub.textContent=text;
+  var modal=document.getElementById('delete-confirm-modal');
+  if(modal)modal.style.display='flex';
+}
+function startSoloParty(idx){
+  SAVE_KEY=SOLO_SLOTS[idx];archipelago=highlands=true;
+  window.startGame();
+}
+function continueSoloParty(idx){
+  SAVE_KEY=SOLO_SLOTS[idx];archipelago=highlands=true;
+  window.continueGame();
+}
 function refreshMenuButtons(){
+  const meta=partiesMeta();
+  const soloBox=document.getElementById('solo-parties');
+  const multiBox=document.getElementById('multi-parties');
+  soloBox.replaceChildren();multiBox.replaceChildren();
+  let soloCount=0;
+  SOLO_SLOTS.forEach(function(key,idx){
+    const info=_saveInfo(key);
+    const row=document.createElement('div');row.className='party-row';
+    const main=document.createElement('button');main.type='button';
+    if(info){
+      soloCount++;
+      const last=(meta.solo[idx]&&meta.solo[idx].last)||info.t;
+      main.className='party-main party-continue';
+      main.innerHTML='▶ Partie '+(idx+1)+' · '+(info.mode==='creative'?'✈ Créatif':'⚔ Survie')+
+        '<small>'+(_partyDate(last)?'Dernière fois : '+_partyDate(last):'En cours')+'</small>';
+      main.addEventListener('click',function(){continueSoloParty(idx);});
+      const del=document.createElement('button');del.type='button';del.className='party-del';
+      del.textContent='🗑';del.setAttribute('aria-label','Supprimer la partie '+(idx+1));
+      del.addEventListener('click',function(){
+        _askDelete({kind:'solo',idx:idx},'Supprimer la partie '+(idx+1)+' ? Cette action est irréversible, les autres parties ne sont pas touchées.');
+      });
+      row.append(main,del);
+    }else{
+      main.className='party-main party-free party-start';
+      main.innerHTML='＋ Emplacement libre '+(idx+1)+'<small>Nouvelle partie</small>';
+      main.addEventListener('click',function(){startSoloParty(idx);});
+      row.append(main);
+    }
+    soloBox.append(row);
+  });
+  const rooms=multiParties();
+  rooms.forEach(function(room){
+    const row=document.createElement('div');row.className='party-row';
+    const main=document.createElement('button');main.type='button';main.className='party-main';
+    main.innerHTML='🌐 '+(room.nick?room.nick+' · ':'')+room.code.replace(/.{1,5}/g,'$&-').slice(0,-1)+
+      '<small>'+(_partyDate(room.last)?'Dernière fois : '+_partyDate(room.last):'Partie multijoueur')+'</small>';
+    main.addEventListener('click',function(){Coop.openRoom(room.code,room.nick);});
+    const del=document.createElement('button');del.type='button';del.className='party-del';
+    del.textContent='🗑';del.setAttribute('aria-label','Retirer cette partie multijoueur de la liste');
+    del.addEventListener('click',function(){
+      _askDelete({kind:'multi',code:room.code},'Retirer cette partie de ta liste ? Le monde de tes amis n’est pas supprimé, tu pourras revenir avec le code.');
+    });
+    row.append(main,del);
+    multiBox.append(row);
+  });
+  for(let i=rooms.length;i<MULTI_MAX;i++){
+    const row=document.createElement('div');row.className='party-row';
+    const main=document.createElement('button');main.type='button';main.className='party-main party-free';
+    main.innerHTML='＋ Emplacement libre '+(i+1)+'<small>Créer ou rejoindre un monde</small>';
+    main.addEventListener('click',function(){Coop.menu();});
+    row.append(main);multiBox.append(row);
+  }
+  document.getElementById('solo-count').textContent=soloCount;
+  document.getElementById('multi-count').textContent=rooms.length;
+  document.getElementById('parties-count').textContent=(soloCount+rooms.length)+'/6';
+  // Anciens mondes (avant l'archipel) : toujours accessibles, hors des 3+3.
   const picker=document.getElementById('world-slot');
-  const available={arch:hasSave(ARCH_SAVE),low:hasSave(LOW_SAVE),classic:hasSave(CLASSIC_SAVE)};
-  const slots=Object.keys(available).filter(key=>available[key]);
-  const saves=document.getElementById('menu-saves');
-  saves.hidden=!slots.length;
-  if(saves.hidden)saves.open=false;
+  const available={low:hasSave(LOW_SAVE),classic:hasSave(CLASSIC_SAVE)};
+  const legacy=Object.keys(available).filter(key=>available[key]);
+  document.getElementById('legacy-saves').hidden=!legacy.length;
   for(const opt of picker.options)opt.hidden=opt.disabled=!available[opt.value];
-  if(!available[picker.value])picker.value=slots[0]||'arch';
-  picker.style.display=slots.length>1?'block':'none';
-  SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:picker.value==='low'?LOW_SAVE:ARCH_SAVE;
-  archipelago=SAVE_KEY!==CLASSIC_SAVE;
-  highlands=SAVE_KEY===ARCH_SAVE;
-  document.getElementById('continueBtn').style.display=slots.length?'block':'none';
-  document.getElementById('deleteSaveMenuBtn').style.display=slots.length?'block':'none';
+  if(!available[picker.value])picker.value=legacy[0]||'low';
+  picker.style.display=legacy.length>1?'block':'none';
+  document.getElementById('continueBtn').style.display=legacy.length?'block':'none';
+  document.getElementById('deleteSaveMenuBtn').style.display=legacy.length?'block':'none';
 }
 
 function initTitleArt(){
@@ -1486,17 +1565,30 @@ window.addEventListener("load",function(){
   var no=document.getElementById('confirmDeleteNo');
   if(dsmb)dsmb.addEventListener('pointerdown',function(e){
     e.stopPropagation();
-    if(modal)modal.style.display='flex';
+    _askDelete({kind:'legacy'},'Supprimer cette ancienne sauvegarde ? Cette action est irréversible.');
   });
   if(yes)yes.addEventListener('pointerdown',function(e){
     e.stopPropagation();
-    deleteSave();
+    var p=_pendingDelete;_pendingDelete=null;
+    if(p&&p.kind==='solo'){
+      _ls.set(SOLO_SLOTS[p.idx],'');
+      var meta=partiesMeta();meta.solo[p.idx]=null;writePartiesMeta(meta);
+      showSaveIndicator('🗑 Partie '+(p.idx+1)+' supprimée');
+    }else if(p&&p.kind==='multi'){
+      forgetMultiParty(p.code);
+      showSaveIndicator('🗑 Partie retirée de ta liste');
+    }else{
+      var picker=document.getElementById('world-slot');
+      SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:LOW_SAVE;
+      deleteSave();
+      showSaveIndicator('🗑 Partie supprimée');
+    }
     if(modal)modal.style.display='none';
     refreshMenuButtons();
-    showSaveIndicator('🗑 Partie supprimée');
   });
   if(no)no.addEventListener('pointerdown',function(e){
     e.stopPropagation();
+    _pendingDelete=null;
     if(modal)modal.style.display='none';
   });
 })();
@@ -1552,7 +1644,11 @@ function hideOverlayAndBoot(loadSave){
   if(document.body)document.body.classList.add('ingame');
   gameStarted=true;
   try{
-  if(!loadSave){SAVE_KEY=ARCH_SAVE;archipelago=highlands=true;}
+  if(!loadSave&&!Coop.active){
+    // Nouvelle partie solo : garder l'emplacement choisi dans Mes parties.
+    if(SOLO_SLOTS.indexOf(SAVE_KEY)<0)SAVE_KEY=ARCH_SAVE;
+    archipelago=highlands=true;
+  }
   CHUNK_HEIGHT=highlands?256:128;
   applySettings();
   _fogMapBounds=archipelago?{wx0:-1360,wx1:1440,wz0:-980,wz1:980}:{wx0:-900,wx1:1400,wz0:-900,wz1:900};
@@ -1725,10 +1821,21 @@ function bindMenuBtn(id,fn){
 }
 // Une seule activation par clic, tap ou touche Entrée.
 document.getElementById('startBtn').addEventListener('click',function(e){
-  if(hasSave(ARCH_SAVE)&&!confirm('Remplacer la sauvegarde Hautes cimes par une nouvelle partie ?'))return;
-  window.startGame(e);
+  var free=SOLO_SLOTS.findIndex(function(key){return !_saveInfo(key);});
+  if(free<0){
+    var saves=document.getElementById('menu-saves');
+    saves.open=true;
+    alert('3 parties solo maximum — supprime une partie dans « Mes parties » pour en créer une nouvelle.');
+    return;
+  }
+  startSoloParty(free);
 });
-document.getElementById('continueBtn').addEventListener('click',window.continueGame);
+document.getElementById('continueBtn').addEventListener('click',function(){
+  var picker=document.getElementById('world-slot');
+  SAVE_KEY=picker.value==='classic'?CLASSIC_SAVE:LOW_SAVE;
+  archipelago=SAVE_KEY!==CLASSIC_SAVE;highlands=false;
+  window.continueGame();
+});
 document.getElementById('multiBtn').addEventListener('click',function(){
   Coop.menu();
 });
